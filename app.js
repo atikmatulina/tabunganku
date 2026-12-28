@@ -1,19 +1,18 @@
 "use strict";
 (function(){
-  const LS_KEY="tabunganku_v1";
+  // ---------- Supabase ----------
+  const SB_URL = "https://jjjqgdgxhgenbkyzapow.supabase.co";
+  const SB_KEY = "sb_publishable_ZiP48LgXwu-qWhPKuLFOfg_K8Bt6t78";
+  const sb = window.supabase.createClient(SB_URL, SB_KEY);
+
+  const LS_THEME = "tabunganku_theme";
+  const cacheKey = uid => "tabunganku_cache_" + uid;
 
   // ---------- state ----------
-  let state=load();
-  function blank(){return {email:"",pin:"",theme:"",pots:[]};}
-  function load(){
-    try{const r=localStorage.getItem(LS_KEY);if(r){const s=JSON.parse(r);s.pots=s.pots||[];return s;}}catch(e){}
-    return blank();
-  }
-  function save(){
-    try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){}
-    if(self.claude&&self.claude.hot&&self.claude.hot.snapshot)self.claude.hot.snapshot(()=>state);
-  }
-  const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  let state = { pots: [] };
+  let user = null;
+  let saveTimer = null;
+
   const $=s=>document.querySelector(s);
   const $$=s=>document.querySelectorAll(s);
 
@@ -22,18 +21,118 @@
   const digits=s=>parseInt(String(s).replace(/[^\d]/g,""),10)||0;
   const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const monogram=n=>(String(n||"?").trim()[0]||"?").toUpperCase();
-  function liveFormat(el){
-    el.addEventListener("input",()=>{const v=digits(el.value);el.value=v?v.toLocaleString("id-ID"):"";});
-  }
+  const genId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  function liveFormat(el){el.addEventListener("input",()=>{const v=digits(el.value);el.value=v?v.toLocaleString("id-ID"):"";});}
   const potBalance=p=>p.tx.reduce((a,t)=>a+(t.type==="in"?t.amount:-t.amount),0);
+
+  // ---------- data (cloud) ----------
+  function cacheRead(){
+    if(!user)return null;
+    try{const r=localStorage.getItem(cacheKey(user.id));if(r)return JSON.parse(r);}catch(e){}
+    return null;
+  }
+  function cacheWrite(){
+    if(!user)return;
+    try{localStorage.setItem(cacheKey(user.id),JSON.stringify(state));}catch(e){}
+  }
+  async function loadData(){
+    const c=cacheRead();
+    if(c&&c.pots){state=c;render();}
+    try{
+      const {data,error}=await sb.from("savings").select("data").eq("user_id",user.id).maybeSingle();
+      if(error){console.warn(error);toast("Gagal memuat data (cek koneksi/tabel)");return;}
+      if(data&&data.data){state={pots:(data.data.pots||[])};}
+      else{state={pots:[]};}
+      cacheWrite();render();
+    }catch(e){console.warn(e);toast("Gagal memuat data");}
+  }
+  function scheduleSave(){
+    cacheWrite();
+    clearTimeout(saveTimer);
+    saveTimer=setTimeout(saveNow,700);
+  }
+  async function saveNow(){
+    if(!user)return;
+    try{
+      const {error}=await sb.from("savings").upsert({
+        user_id:user.id,
+        data:{pots:state.pots},
+        updated_at:new Date().toISOString()
+      });
+      if(error){console.warn(error);toast("Gagal menyimpan ke cloud");}
+    }catch(e){console.warn(e);toast("Gagal menyimpan");}
+  }
+  // called by every mutation
+  function save(){scheduleSave();}
+
+  // ---------- auth UI ----------
+  let authMode="login";
+  function showAuth(){$("#app").hidden=true;$("#auth").hidden=false;}
+  function showApp(){$("#auth").hidden=true;$("#app").hidden=false;}
+  function setAuthMode(m){
+    authMode=m;
+    $$("#authSeg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode===m));
+    $("#authSub").textContent=m==="login"?"Masuk untuk melihat tabunganmu":"Buat akun baru untuk mulai menabung";
+    $("#authSubmit").textContent=m==="login"?"Masuk":"Daftar";
+    $("#authPass").setAttribute("autocomplete",m==="login"?"current-password":"new-password");
+    authMsg("");
+  }
+  function authMsg(text,ok){
+    const el=$("#authMsg");
+    if(!text){el.hidden=true;return;}
+    el.hidden=false;el.textContent=text;el.classList.toggle("ok",!!ok);
+  }
+  $$("#authSeg button").forEach(b=>b.onclick=()=>setAuthMode(b.dataset.mode));
+  $("#authForm").addEventListener("submit",async e=>{
+    e.preventDefault();
+    const email=$("#authEmail").value.trim();
+    const pass=$("#authPass").value;
+    if(!email||!pass){authMsg("Isi email dan password dulu.");return;}
+    if(pass.length<6){authMsg("Password minimal 6 karakter.");return;}
+    const btn=$("#authSubmit");btn.disabled=true;const old=btn.textContent;btn.textContent="Mohon tunggu...";
+    try{
+      if(authMode==="signup"){
+        const {data,error}=await sb.auth.signUp({email,password:pass});
+        if(error){authMsg(terjemahError(error.message));}
+        else if(!data.session){authMsg("Akun dibuat. Cek email untuk konfirmasi, lalu Masuk.",true);setAuthMode("login");}
+        // if session exists, onAuthStateChange handles it
+      }else{
+        const {error}=await sb.auth.signInWithPassword({email,password:pass});
+        if(error){authMsg(terjemahError(error.message));}
+      }
+    }catch(err){authMsg("Terjadi kesalahan. Coba lagi.");}
+    btn.disabled=false;btn.textContent=old;
+  });
+  function terjemahError(m){
+    m=(m||"").toLowerCase();
+    if(m.includes("invalid login"))return "Email atau password salah.";
+    if(m.includes("already registered")||m.includes("already been registered"))return "Email sudah terdaftar. Coba Masuk.";
+    if(m.includes("confirm"))return "Email belum dikonfirmasi. Cek inbox kamu.";
+    if(m.includes("password"))return "Password tidak sesuai (minimal 6 karakter).";
+    return "Gagal: "+m;
+  }
+
+  // ---------- theme ----------
+  let theme=(function(){try{return localStorage.getItem(LS_THEME)||"";}catch(e){return "";}})();
+  function isDark(){
+    if(theme==="dark")return true;
+    if(theme==="light")return false;
+    return matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+  function applyTheme(){
+    if(theme)document.documentElement.setAttribute("data-theme",theme);
+    else document.documentElement.removeAttribute("data-theme");
+    const i=$("#themeIcon");
+    if(i)i.setAttribute("d",isDark()
+      ? "M12 3v2M12 19v2M5 5l1.5 1.5M17.5 17.5 19 19M3 12h2M19 12h2M5 19l1.5-1.5M17.5 6.5 19 5M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"
+      : "M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z");
+  }
+  $("#themeBtn").onclick=()=>{theme=isDark()?"light":"dark";try{localStorage.setItem(LS_THEME,theme);}catch(e){}applyTheme();};
 
   // ---------- render ----------
   function render(){
-    $("#emailShow").textContent=state.email?state.email:"belum diatur";
-    $("#themeIcon").setAttribute("d",isDark()
-      ? "M12 3v2M12 19v2M5 5l1.5 1.5M17.5 17.5 19 19M3 12h2M19 12h2M5 19l1.5-1.5M17.5 6.5 19 5M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"
-      : "M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z");
-
+    if(user)$("#emailShow").textContent=user.email||"";
+    applyTheme();
     let total=0,target=0;
     state.pots.forEach(p=>{total+=potBalance(p);target+=p.target||0;});
     $("#grandTotal").textContent=fmt(total);
@@ -80,18 +179,6 @@
     });
   }
 
-  // ---------- theme ----------
-  function isDark(){
-    if(state.theme==="dark")return true;
-    if(state.theme==="light")return false;
-    return matchMedia("(prefers-color-scheme: dark)").matches;
-  }
-  function applyTheme(){
-    if(state.theme)document.documentElement.setAttribute("data-theme",state.theme);
-    else document.documentElement.removeAttribute("data-theme");
-  }
-  $("#themeBtn").onclick=()=>{state.theme=isDark()?"light":"dark";applyTheme();save();render();};
-
   // ---------- modal infra ----------
   const open=id=>$("#"+id).classList.add("open");
   const close=id=>$("#"+id).classList.remove("open");
@@ -128,7 +215,7 @@
       const p=state.pots.find(x=>x.id===editId);
       p.name=name;p.target=target;p.account=account;
     }else{
-      state.pots.push({id:uid(),name,target,account,tx:[]});
+      state.pots.push({id:genId(),name,target,account,tx:[]});
     }
     save();render();close("potScrim");toast(editId?"Tersimpan":"Tabungan ditambahkan");
   };
@@ -163,7 +250,7 @@
     const p=state.pots.find(x=>x.id===txPotId);
     const d=new Date();
     const date=d.toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"})+" "+d.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
-    p.tx.push({id:uid(),type:txType,amount:amt,note:$("#fNote").value.trim(),date});
+    p.tx.push({id:genId(),type:txType,amount:amt,note:$("#fNote").value.trim(),date});
     save();render();renderTxList(p);
     $("#txDesc").textContent="Saldo sekarang "+fmt(potBalance(p))+" di "+p.account;
     $("#fAmount").value="";$("#fNote").value="";
@@ -205,22 +292,12 @@
   }
 
   // ---------- settings ----------
-  $("#settingsBtn").onclick=()=>{
-    $("#fEmail").value=state.email||"";
-    $("#fPin").value=state.pin||"";
-    open("setScrim");
-  };
-  $("#fPin").addEventListener("input",e=>{e.target.value=e.target.value.replace(/[^\d]/g,"").slice(0,4);});
-  $("#saveSet").onclick=()=>{
-    state.email=$("#fEmail").value.trim();
-    const pin=$("#fPin").value.trim();
-    state.pin=(pin.length===4)?pin:"";
-    save();render();close("setScrim");toast("Pengaturan tersimpan");
-  };
+  $("#settingsBtn").onclick=()=>{$("#fEmail").value=user?user.email:"";open("setScrim");};
+  $("#logoutBtn").onclick=async()=>{await sb.auth.signOut();close("setScrim");};
   $("#wipeBtn").onclick=()=>{
     const b=$("#wipeBtn");
     if(b.dataset.sure){
-      state=blank();save();applyTheme();render();close("setScrim");toast("Semua data dihapus");
+      state={pots:[]};save();render();close("setScrim");toast("Semua data dihapus");
       delete b.dataset.sure;b.textContent="Hapus semua data";
     }else{
       b.dataset.sure="1";b.textContent="Ketuk lagi untuk yakin";
@@ -236,59 +313,24 @@
     else if(b.dataset.edit)openPot(b.dataset.edit);
   });
 
-  // ---------- lock ----------
-  let entry="";
-  function buildPad(){
-    const pad=$("#pad");pad.innerHTML="";
-    [1,2,3,4,5,6,7,8,9].forEach(n=>addKey(n));
-    addKey("",true);addKey(0);addKey("\u232B");
-    function addKey(n,blank){
-      const b=document.createElement("button");
-      if(blank){b.className="blank";}else{b.textContent=n;b.onclick=()=>press(n);}
-      pad.appendChild(b);
-    }
-  }
-  function press(n){
-    if(n==="\u232B")entry=entry.slice(0,-1);
-    else if(entry.length<4)entry+=n;
-    updateDots();
-    if(entry.length===4)setTimeout(checkPin,120);
-  }
-  function updateDots(err){
-    $("#pinDots").classList.toggle("err",!!err);
-    $$("#pinDots i").forEach((d,i)=>d.classList.toggle("on",i<entry.length));
-  }
-  function checkPin(){
-    if(entry===state.pin){$("#lock").classList.remove("open");entry="";}
-    else{updateDots(true);$("#lockMsg").textContent="PIN salah, coba lagi.";setTimeout(()=>{entry="";updateDots();},400);}
-  }
-  function maybeLock(){
-    if(state.pin&&state.pin.length===4){
-      buildPad();entry="";updateDots();
-      $("#lockTitle").textContent="Masukkan PIN";
-      $("#lockMsg").textContent="Tabunganmu dikunci. Ketik PIN 4 angka.";
-      $("#lock").classList.add("open");
-    }
-  }
-  addEventListener("keydown",e=>{
-    if(!$("#lock").classList.contains("open"))return;
-    if(/^\d$/.test(e.key))press(+e.key);
-    else if(e.key==="Backspace")press("\u232B");
-  });
-
   // ---------- toast ----------
   let toastT;
-  function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("show"),2000);}
+  function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("show"),2200);}
 
   // ---------- live format ----------
   liveFormat($("#fTarget"));liveFormat($("#fAmount"));
+  setAuthMode("login");
+  applyTheme();
 
-  // ---------- boot ----------
-  function start(data){
-    if(data&&data.pots)state=data;
-    applyTheme();render();maybeLock();
-  }
-  if(self.claude&&self.claude.hot&&self.claude.hot.ready){
-    self.claude.hot.ready(d=>start(d&&d.pots?d:state));
-  }else{start(state);}
+  // ---------- auth boot ----------
+  sb.auth.onAuthStateChange((event,session)=>{
+    user=session?session.user:null;
+    if(user){showApp();loadData();}
+    else{state={pots:[]};$$(".scrim.open").forEach(s=>s.classList.remove("open"));showAuth();$("#authPass").value="";}
+  });
+  (async()=>{
+    const {data}=await sb.auth.getSession();
+    user=data.session?data.session.user:null;
+    if(user){showApp();loadData();}else{showAuth();}
+  })();
 })();

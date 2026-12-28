@@ -1,6 +1,17 @@
 # Tabunganku
 
-Aplikasi web sederhana untuk menabung. Tampilan hitam–putih minimalis dengan mode terang & gelap. Semua data disimpan di browser kamu sendiri (localStorage) — tidak dikirim ke server mana pun.
+Aplikasi web sederhana untuk menabung. Tampilan hitam–putih minimalis dengan mode terang & gelap. Ada **login (email + password)** via Supabase, dan data tabungan tersimpan privat di cloud per akun serta sinkron di semua perangkat.
+
+## Konfigurasi (Supabase)
+
+Buat project Supabase, lalu isi di `app.js`:
+
+```js
+const SB_URL = "https://xxxx.supabase.co";      // Project URL
+const SB_KEY = "sb_publishable_...";            // Publishable (anon) key
+```
+
+Buat tabelnya dengan menjalankan SQL di `supabase.sql` (Supabase → SQL Editor).
 
 ## Fitur
 

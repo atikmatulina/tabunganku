@@ -4,30 +4,44 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Tabunganku</title>
-<meta name="claude:search" content="Tabunganku is a minimal black-and-white savings tracker in Indonesian. Create separate savings pots for different goals, set a target, log deposits and withdrawals, and watch progress and totals in Rupiah. Each pot is labeled with an e-wallet or bank. It can lock with a PIN, show a QR code, store your email, and switch between a clean white light theme and a dark theme. Data stays in your own browser.">
+<meta name="claude:search" content="Tabunganku is a minimal black-and-white savings tracker in Indonesian with real email+password login (Supabase). Create separate savings pots for different goals, set a target, log deposits and withdrawals, and watch progress and totals in Rupiah. Each account's data is stored privately in the cloud and syncs across devices. Light and dark themes.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.js"></script>
 </head>
 <body>
 
-<!-- LOCK SCREEN -->
-<div class="lock" id="lock">
-  <div class="lock-mark">T</div>
-  <h2 id="lockTitle">Masukkan PIN</h2>
-  <p id="lockMsg">Tabunganmu dikunci. Ketik PIN 4 angka.</p>
-  <div class="pin-dots" id="pinDots"><i></i><i></i><i></i><i></i></div>
-  <div class="pad" id="pad"></div>
+<!-- AUTH SCREEN -->
+<div class="auth" id="auth" hidden>
+  <div class="auth-card">
+    <div class="mark mark-lg">T</div>
+    <h1>Tabunganku</h1>
+    <p class="auth-sub" id="authSub">Masuk untuk melihat tabunganmu</p>
+    <div class="seg" id="authSeg">
+      <button type="button" data-mode="login" aria-pressed="true">Masuk</button>
+      <button type="button" data-mode="signup" aria-pressed="false">Daftar</button>
+    </div>
+    <form id="authForm" novalidate>
+      <label class="fld"><span class="lab">Email</span>
+        <input id="authEmail" type="email" autocomplete="email" placeholder="email@kamu.com"></label>
+      <label class="fld"><span class="lab">Password</span>
+        <input id="authPass" type="password" autocomplete="current-password" placeholder="minimal 6 karakter"></label>
+      <p class="auth-msg" id="authMsg" hidden></p>
+      <button class="btn btn-primary" id="authSubmit" type="submit">Masuk</button>
+    </form>
+    <p class="auth-foot">Datamu privat — hanya bisa dilihat dengan akunmu.</p>
+  </div>
 </div>
 
-<div class="wrap" id="app">
+<div class="wrap" id="app" hidden>
   <header class="topbar">
     <div class="mark">T</div>
     <div class="brand">
       <h1>Tabunganku</h1>
-      <div class="email" id="emailShow">belum diatur</div>
+      <div class="email" id="emailShow">&nbsp;</div>
     </div>
     <div class="spacer"></div>
     <button class="icon-btn" id="themeBtn" title="Ganti tema" aria-label="Ganti tema">
@@ -58,7 +72,7 @@
   <div class="grid" id="potGrid"></div>
 
   <p class="note">
-    Nama e-wallet/bank hanya label untuk menandai lokasi uangmu — aplikasi ini belum tersambung langsung ke GoPay, OVO, Dana, ShopeePay, Mandiri, atau BCA, jadi jumlah tabungan dicatat manual. QR di sini bukan QRIS pembayaran resmi. Semua data disimpan hanya di browser ini.
+    Nama e-wallet/bank hanya label untuk menandai lokasi uangmu — aplikasi ini belum tersambung langsung ke GoPay, OVO, Dana, ShopeePay, Mandiri, atau BCA, jadi jumlah tabungan dicatat manual. QR di sini bukan QRIS pembayaran resmi. Data tabunganmu tersimpan privat di akunmu.
   </p>
 </div>
 
@@ -94,8 +108,8 @@
     <h2 id="txTitle">Catat uang</h2>
     <p class="desc" id="txDesc"></p>
     <div class="seg" id="txSeg">
-      <button data-type="in" aria-pressed="true">Nabung</button>
-      <button data-type="out" aria-pressed="false">Ambil</button>
+      <button type="button" data-type="in" aria-pressed="true">Nabung</button>
+      <button type="button" data-type="out" aria-pressed="false">Ambil</button>
     </div>
     <label class="fld"><span class="lab">Jumlah (Rp)</span>
       <input id="fAmount" inputmode="numeric" placeholder="100.000"></label>
@@ -115,8 +129,8 @@
     <h2 id="qrTitle">QR Code</h2>
     <p class="desc">Tunjukkan QR ini. Bukan QRIS pembayaran resmi.</p>
     <div class="seg" id="qrSeg">
-      <button data-mode="info" aria-pressed="true">Info tabungan</button>
-      <button data-mode="qris" aria-pressed="false">QRIS-ku</button>
+      <button type="button" data-mode="info" aria-pressed="true">Info tabungan</button>
+      <button type="button" data-mode="qris" aria-pressed="false">QRIS-ku</button>
     </div>
     <div id="qrisInputWrap" hidden>
       <label class="fld"><span class="lab">Tempel kode QRIS kamu</span>
@@ -135,15 +149,13 @@
 <div class="scrim" id="setScrim">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
     <h2 id="setTitle">Pengaturan</h2>
-    <p class="desc">Milikmu sendiri. Tersimpan di browser ini saja.</p>
-    <label class="fld"><span class="lab">Email kamu</span>
-      <input id="fEmail" type="email" placeholder="email@kamu.com" autocomplete="off"></label>
-    <label class="fld"><span class="lab">PIN kunci (4 angka, kosongkan untuk tanpa kunci)</span>
-      <input id="fPin" inputmode="numeric" maxlength="4" placeholder="----" autocomplete="off"></label>
-    <p class="hint">Halaman ini sudah privat — hanya muncul di akun Claude-mu sampai kamu sendiri yang membagikannya. PIN di atas adalah kunci tambahan di perangkat ini, bukan pengaman tingkat bank. Persetujuan akses lewat email sungguhan butuh server login khusus.</p>
+    <p class="desc">Akun & data kamu.</p>
+    <label class="fld"><span class="lab">Email akun</span>
+      <input id="fEmail" type="email" readonly></label>
+    <p class="hint">Data tabunganmu tersimpan di cloud dan hanya bisa diakses dengan akun ini — aman dan sinkron di semua perangkat.</p>
     <div class="sheet-actions">
       <button class="btn btn-danger btn-sm" id="wipeBtn">Hapus semua data</button>
-      <button class="btn btn-primary" id="saveSet">Simpan</button>
+      <button class="btn btn-ghost" id="logoutBtn">Keluar</button>
     </div>
   </div>
 </div>
