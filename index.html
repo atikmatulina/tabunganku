@@ -9,7 +9,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.js"></script>
 </head>
 <body>
@@ -72,7 +71,7 @@
   <div class="grid" id="potGrid"></div>
 
   <p class="note">
-    Nama e-wallet/bank hanya label untuk menandai lokasi uangmu — aplikasi ini belum tersambung langsung ke GoPay, OVO, Dana, ShopeePay, Mandiri, atau BCA, jadi jumlah tabungan dicatat manual. QR di sini bukan QRIS pembayaran resmi. Data tabunganmu tersimpan privat di akunmu.
+    Nama e-wallet/bank hanya label untuk menandai lokasi uangmu — aplikasi ini belum tersambung langsung ke GoPay, OVO, Dana, ShopeePay, Mandiri, atau BCA, jadi jumlah tabungan dicatat manual. Data tabunganmu tersimpan privat di akunmu.
   </p>
 </div>
 
@@ -120,28 +119,6 @@
       <button class="btn btn-primary" id="saveTx">Simpan</button>
     </div>
     <div class="tx-list" id="txList"></div>
-  </div>
-</div>
-
-<!-- QR MODAL -->
-<div class="scrim" id="qrScrim">
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
-    <h2 id="qrTitle">QR Code</h2>
-    <p class="desc">Tunjukkan QR ini. Bukan QRIS pembayaran resmi.</p>
-    <div class="seg" id="qrSeg">
-      <button type="button" data-mode="info" aria-pressed="true">Buka situs</button>
-      <button type="button" data-mode="qris" aria-pressed="false">QRIS-ku</button>
-    </div>
-    <div id="qrisInputWrap" hidden>
-      <label class="fld"><span class="lab">Tempel kode QRIS kamu</span>
-        <textarea id="fQris" placeholder="Tempel teks QRIS dari merchant/e-walletmu (mulai 000201...)"></textarea></label>
-      <p class="hint">Sudah punya QRIS statis sendiri (dari aplikasi merchant)? Tempel teksnya dan aplikasi menggambarnya jadi QR yang bisa dipindai. Aplikasi ini tidak membuat QRIS baru.</p>
-    </div>
-    <div id="qrbox"></div>
-    <p class="qr-cap" id="qrCap"></p>
-    <div class="sheet-actions">
-      <button class="btn btn-ghost" data-close>Tutup</button>
-    </div>
   </div>
 </div>
 

@@ -172,7 +172,6 @@
         <div class="pot-pct">${p.target>0?Math.round(ppct)+"% tercapai":""}</div>
         <div class="pot-actions">
           <button class="btn btn-primary btn-sm" data-tx="${p.id}">+ Catat</button>
-          <button class="btn btn-ghost btn-sm" data-qr="${p.id}">QR</button>
           <button class="btn btn-ghost btn-sm" data-edit="${p.id}">Edit</button>
         </div>`;
       grid.appendChild(el);
@@ -257,39 +256,6 @@
     toast(txType==="in"?"Berhasil ditabung":"Dicatat keluar");
   };
 
-  // ---------- QR ----------
-  let qrPotId=null,qrMode="info";
-  function openQr(id){
-    qrPotId=id;qrMode="info";
-    $$("#qrSeg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode==="info"));
-    $("#qrisInputWrap").hidden=true;
-    drawQr();
-    open("qrScrim");
-  }
-  $$("#qrSeg button").forEach(b=>b.onclick=()=>{
-    qrMode=b.dataset.mode;$$("#qrSeg button").forEach(x=>x.setAttribute("aria-pressed",x===b));
-    $("#qrisInputWrap").hidden=qrMode!=="qris";
-    drawQr();
-  });
-  $("#fQris").addEventListener("input",drawQr);
-  function drawQr(){
-    const box=$("#qrbox");box.innerHTML="";
-    let text="",cap="";
-    const p=state.pots.find(x=>x.id===qrPotId);
-    if(qrMode==="qris"){
-      text=$("#fQris").value.trim();
-      cap=text?"QRIS yang kamu tempel":"Tempel kode QRIS di atas untuk menggambarnya";
-    }else{
-      text=location.origin+location.pathname;
-      cap="Pindai untuk membuka aplikasi Tabunganku di HP";
-    }
-    if(text){
-      try{new QRCode(box,{text,width:200,height:200,colorDark:"#000000",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M});}
-      catch(e){box.innerHTML='<div style="color:#999;padding:30px">Gagal membuat QR</div>';}
-    }
-    $("#qrCap").textContent=cap;
-  }
-
   // ---------- settings ----------
   $("#settingsBtn").onclick=()=>{$("#fEmail").value=user?user.email:"";open("setScrim");};
   $("#logoutBtn").onclick=async()=>{await sb.auth.signOut();close("setScrim");};
@@ -308,7 +274,6 @@
   $("#potGrid").addEventListener("click",e=>{
     const b=e.target.closest("button");if(!b)return;
     if(b.dataset.tx)openTx(b.dataset.tx);
-    else if(b.dataset.qr)openQr(b.dataset.qr);
     else if(b.dataset.edit)openPot(b.dataset.edit);
   });
 
