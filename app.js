@@ -37,13 +37,13 @@
   }
   async function loadData(){
     const c=cacheRead();
-    if(c&&c.pots){state=c;render();}
+    if(c&&c.pots){state=c;ensureTs();render();}
     try{
       const {data,error}=await sb.from("savings").select("data").eq("user_id",user.id).maybeSingle();
       if(error){console.warn(error);toast("Gagal memuat data (cek koneksi/tabel)");return;}
       if(data&&data.data){state={pots:(data.data.pots||[])};}
       else{state={pots:[]};}
-      cacheWrite();render();
+      ensureTs();cacheWrite();render();
     }catch(e){console.warn(e);toast("Gagal memuat data");}
   }
   function scheduleSave(){
@@ -142,6 +142,8 @@
     $("#grandBar").style.width=(target>0?Math.min(100,total/target*100):0)+"%";
     $("#grandSub").textContent=state.pots.length?("Terkumpul dari "+state.pots.length+" celengan"):"Belum ada tabungan — tambah satu";
 
+    renderChart();
+
     const grid=$("#potGrid");grid.innerHTML="";
     if(!state.pots.length){
       grid.innerHTML='<div class="empty"><b>Belum ada tabungan</b>Ketuk "+ Tambah tabungan" untuk mulai menabung terpisah per tujuan.</div>';
@@ -170,12 +172,109 @@
         </div>
         <div class="bar"><span style="width:${ppct}%"></span></div>
         <div class="pot-pct">${p.target>0?Math.round(ppct)+"% tercapai":""}</div>
+        ${deadlineInfo(p,bal,done)}
         <div class="pot-actions">
           <button class="btn btn-primary btn-sm" data-tx="${p.id}">+ Catat</button>
           <button class="btn btn-ghost btn-sm" data-edit="${p.id}">Edit</button>
         </div>`;
       grid.appendChild(el);
     });
+  }
+
+  // ---------- timestamps (untuk grafik) ----------
+  function ensureTs(){
+    let n=0;state.pots.forEach(p=>p.tx.forEach(t=>{if(!t.ts)n++;}));
+    if(!n)return;
+    let base=Date.now()-n*60000;
+    state.pots.forEach(p=>p.tx.forEach(t=>{if(!t.ts){t.ts=base;base+=60000;}}));
+  }
+
+  // ---------- target tanggal + saran nabung ----------
+  function deadlineInfo(p,bal,done){
+    if(!p.deadline||!p.target||done)return "";
+    const remain=p.target-bal;
+    if(remain<=0)return "";
+    const end=new Date(p.deadline+"T23:59:59");
+    if(isNaN(end))return "";
+    const dateStr=end.toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"});
+    const msLeft=end-new Date();
+    if(msLeft<=0)return '<div class="pot-deadline over">Lewat target '+dateStr+' · kurang '+esc(fmt(remain))+'</div>';
+    const weeks=Math.max(1,Math.ceil(msLeft/(7*24*3600*1000)));
+    const perWeek=Math.ceil(remain/weeks/1000)*1000;
+    return '<div class="pot-deadline">Sampai '+dateStr+' · nabung <b>'+esc(fmt(perWeek))+'</b>/minggu</div>';
+  }
+
+  // ---------- grafik perkembangan ----------
+  function renderChart(){
+    const card=$("#chartCard"),box=$("#chart");
+    let evs=[];
+    state.pots.forEach(p=>p.tx.forEach(t=>{if(t.ts)evs.push({ts:t.ts,d:(t.type==="in"?t.amount:-t.amount)});}));
+    evs.sort((a,b)=>a.ts-b.ts);
+    if(evs.length<2){card.hidden=true;box.innerHTML="";return;}
+    card.hidden=false;
+    let cum=0;const pts=evs.map(e=>({ts:e.ts,v:(cum+=e.d)}));
+    $("#chartNow").textContent=fmt(pts[pts.length-1].v);
+    const W=320,H=130,pL=6,pR=6,pT=12,pB=22,base=(H-pB).toFixed(1);
+    const minT=pts[0].ts,maxT=pts[pts.length-1].ts;
+    const maxV=Math.max.apply(null,pts.map(p=>p.v).concat(1));
+    const X=t=>pL+(maxT===minT?0.5:(t-minT)/(maxT-minT))*(W-pL-pR);
+    const Y=v=>pT+(1-(maxV?Math.max(0,v)/maxV:0))*(H-pT-pB);
+    const line="M"+X(pts[0].ts).toFixed(1)+" "+Y(pts[0].v).toFixed(1)
+      +pts.slice(1).map(p=>" L"+X(p.ts).toFixed(1)+" "+Y(p.v).toFixed(1)).join("");
+    const area="M"+X(pts[0].ts).toFixed(1)+" "+base
+      +pts.map(p=>" L"+X(p.ts).toFixed(1)+" "+Y(p.v).toFixed(1)).join("")
+      +" L"+X(maxT).toFixed(1)+" "+base+" Z";
+    const fmtD=ts=>new Date(ts).toLocaleDateString("id-ID",{day:"numeric",month:"short"});
+    box.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Grafik perkembangan tabungan">'
+      +'<path class="chart-area" d="'+area+'"/>'
+      +'<path class="chart-line" d="'+line+'"/>'
+      +'<circle class="chart-dot" r="3.4" cx="'+X(maxT).toFixed(1)+'" cy="'+Y(pts[pts.length-1].v).toFixed(1)+'"/>'
+      +'<text class="chart-lbl" x="'+pL+'" y="'+(H-6)+'">'+fmtD(minT)+'</text>'
+      +'<text class="chart-lbl" x="'+(W-pR)+'" y="'+(H-6)+'" text-anchor="end">'+fmtD(maxT)+'</text>'
+      +'</svg>';
+  }
+
+  // ---------- animasi target tercapai ----------
+  let celT;
+  function celebrate(name){
+    $("#celMsg").textContent='Tabungan "'+name+'" sudah penuh. Selamat!';
+    const c=$("#celebrate");c.hidden=false;
+    confettiBurst();
+    clearTimeout(celT);celT=setTimeout(()=>{c.hidden=true;},2800);
+  }
+  function confettiBurst(){
+    const cv=$("#confetti");if(!cv)return;
+    if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+    const ctx=cv.getContext("2d");
+    const dpr=Math.min(2,window.devicePixelRatio||1);
+    cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    cv.classList.add("on");
+    const colors=["#8b5cf6","#ec4899","#22c55e","#f59e0b","#3b82f6","#ef4444"];
+    const parts=[];
+    for(let i=0;i<150;i++){
+      parts.push({x:innerWidth/2+(Math.random()-0.5)*140,y:innerHeight*0.33,
+        vx:(Math.random()-0.5)*9,vy:Math.random()*-9-4,g:0.22+Math.random()*0.12,
+        s:5+Math.random()*6,rot:Math.random()*6.28,vr:(Math.random()-0.5)*0.4,
+        c:colors[i%colors.length]});
+    }
+    let start=null;
+    function frame(ts){
+      if(start==null)start=ts;const el=ts-start;
+      ctx.clearRect(0,0,innerWidth,innerHeight);
+      let alive=false;
+      parts.forEach(p=>{
+        p.vy+=p.g;p.x+=p.vx;p.y+=p.vy;p.rot+=p.vr;p.vx*=0.995;
+        if(p.y<innerHeight+30)alive=true;
+        ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);
+        ctx.globalAlpha=Math.max(0,1-el/2600);
+        ctx.fillStyle=p.c;ctx.fillRect(-p.s/2,-p.s/2,p.s,p.s*0.6);
+        ctx.restore();
+      });
+      if(alive&&el<2600)requestAnimationFrame(frame);
+      else{ctx.clearRect(0,0,innerWidth,innerHeight);cv.classList.remove("on");}
+    }
+    requestAnimationFrame(frame);
   }
 
   // ---------- modal infra ----------
@@ -194,6 +293,7 @@
     $("#fName").value=p?p.name:"";
     $("#fTarget").value=p&&p.target?p.target.toLocaleString("id-ID"):"";
     $("#fAccount").value=p?p.account:"GoPay";
+    $("#fDeadline").value=p&&p.deadline?p.deadline:"";
     $("#delZone").innerHTML=id?'<button class="btn btn-danger btn-sm" id="delPot" style="width:100%;justify-content:center;margin-bottom:10px">Hapus tabungan ini</button>':"";
     if(id)$("#delPot").onclick=()=>askDelete(id);
     open("potScrim");
@@ -210,11 +310,12 @@
     if(!name){toast("Isi dulu nabung buat apa");$("#fName").focus();return;}
     const target=digits($("#fTarget").value);
     const account=$("#fAccount").value;
+    const deadline=$("#fDeadline").value||"";
     if(editId){
       const p=state.pots.find(x=>x.id===editId);
-      p.name=name;p.target=target;p.account=account;
+      p.name=name;p.target=target;p.account=account;p.deadline=deadline;
     }else{
-      state.pots.push({id:genId(),name,target,account,tx:[]});
+      state.pots.push({id:genId(),name,target,account,deadline,tx:[]});
     }
     save();render();close("potScrim");toast(editId?"Tersimpan":"Tabungan ditambahkan");
   };
@@ -247,13 +348,16 @@
     const amt=digits($("#fAmount").value);
     if(!amt){toast("Isi jumlahnya dulu");$("#fAmount").focus();return;}
     const p=state.pots.find(x=>x.id===txPotId);
+    const before=potBalance(p);
     const d=new Date();
     const date=d.toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"})+" "+d.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
-    p.tx.push({id:genId(),type:txType,amount:amt,note:$("#fNote").value.trim(),date});
+    p.tx.push({id:genId(),type:txType,amount:amt,note:$("#fNote").value.trim(),date,ts:Date.now()});
+    const after=potBalance(p);
     save();render();renderTxList(p);
-    $("#txDesc").textContent="Saldo sekarang "+fmt(potBalance(p))+" di "+p.account;
+    $("#txDesc").textContent="Saldo sekarang "+fmt(after)+" di "+p.account;
     $("#fAmount").value="";$("#fNote").value="";
-    toast(txType==="in"?"Berhasil ditabung":"Dicatat keluar");
+    if(p.target>0&&before<p.target&&after>=p.target){close("txScrim");celebrate(p.name);}
+    else{toast(txType==="in"?"Berhasil ditabung":"Dicatat keluar");}
   };
 
   // ---------- settings ----------
