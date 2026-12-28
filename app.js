@@ -280,9 +280,8 @@
       text=$("#fQris").value.trim();
       cap=text?"QRIS yang kamu tempel":"Tempel kode QRIS di atas untuk menggambarnya";
     }else{
-      const bal=p?potBalance(p):0;
-      text="TABUNGANKU\nTujuan: "+(p?p.name:"")+"\nDi: "+(p?p.account:"")+"\nTerkumpul: "+fmt(bal)+"\nTarget: "+(p&&p.target?fmt(p.target):"-");
-      cap="Info tabungan \""+(p?p.name:"")+"\" — dipindai jadi teks, bukan pembayaran";
+      text=location.origin+location.pathname;
+      cap="Pindai untuk membuka aplikasi Tabunganku di HP";
     }
     if(text){
       try{new QRCode(box,{text,width:200,height:200,colorDark:"#000000",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M});}
