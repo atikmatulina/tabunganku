@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tabunganku</title>
+<meta name="claude:search" content="Tabunganku is a minimal black-and-white savings tracker in Indonesian. Create separate savings pots for different goals, set a target, log deposits and withdrawals, and watch progress and totals in Rupiah. Each pot is labeled with an e-wallet or bank. It can lock with a PIN, show a QR code, store your email, and switch between a clean white light theme and a dark theme. Data stays in your own browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+
+<!-- LOCK SCREEN -->
+<div class="lock" id="lock">
+  <div class="lock-mark">T</div>
+  <h2 id="lockTitle">Masukkan PIN</h2>
+  <p id="lockMsg">Tabunganmu dikunci. Ketik PIN 4 angka.</p>
+  <div class="pin-dots" id="pinDots"><i></i><i></i><i></i><i></i></div>
+  <div class="pad" id="pad"></div>
+</div>
+
+<div class="wrap" id="app">
+  <header class="topbar">
+    <div class="mark">T</div>
+    <div class="brand">
+      <h1>Tabunganku</h1>
+      <div class="email" id="emailShow">belum diatur</div>
+    </div>
+    <div class="spacer"></div>
+    <button class="icon-btn" id="themeBtn" title="Ganti tema" aria-label="Ganti tema">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path id="themeIcon" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+    <button class="icon-btn" id="settingsBtn" title="Pengaturan" aria-label="Pengaturan">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </header>
+
+  <section class="summary">
+    <div class="label">Total semua tabungan</div>
+    <div class="total tnum" id="grandTotal">Rp0</div>
+    <div class="sub" id="grandSub">Belum ada tabungan</div>
+    <div class="bar"><span id="grandBar" style="width:0%"></span></div>
+    <div class="summary-foot">
+      <div class="mini"><b class="tnum" id="potCount">0</b><span>celengan</span></div>
+      <div class="mini"><b class="tnum" id="grandTarget">Rp0</b><span>total target</span></div>
+      <div class="mini"><b class="tnum" id="grandPct">0%</b><span>tercapai</span></div>
+    </div>
+  </section>
+
+  <div class="sec-head">
+    <h2>Celenganku</h2>
+    <button class="btn btn-primary btn-sm" id="addPotBtn">+ Tambah tabungan</button>
+  </div>
+
+  <div class="grid" id="potGrid"></div>
+
+  <p class="note">
+    Nama e-wallet/bank hanya label untuk menandai lokasi uangmu — aplikasi ini belum tersambung langsung ke GoPay, OVO, Dana, ShopeePay, Mandiri, atau BCA, jadi jumlah tabungan dicatat manual. QR di sini bukan QRIS pembayaran resmi. Semua data disimpan hanya di browser ini.
+  </p>
+</div>
+
+<!-- POT MODAL -->
+<div class="scrim" id="potScrim">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="potTitle">
+    <h2 id="potTitle">Tabungan baru</h2>
+    <p class="desc">Nabung buat apa? Isi tujuan dan targetmu.</p>
+    <label class="fld"><span class="lab">Nabung buat apa</span>
+      <input id="fName" placeholder="cth. Liburan ke Bali" maxlength="40"></label>
+    <div class="row2">
+      <label class="fld"><span class="lab">Target (Rp)</span>
+        <input id="fTarget" inputmode="numeric" placeholder="5.000.000"></label>
+      <label class="fld"><span class="lab">Simpan di</span>
+        <select id="fAccount">
+          <option>GoPay</option><option>OVO</option><option>Dana</option>
+          <option>ShopeePay</option><option>Mandiri</option><option>BCA</option>
+          <option>BRI</option><option>BNI</option><option>Jenius</option>
+          <option>Tunai</option><option>Lainnya</option>
+        </select></label>
+    </div>
+    <div id="delZone"></div>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" data-close>Batal</button>
+      <button class="btn btn-primary" id="savePot">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<!-- TX MODAL -->
+<div class="scrim" id="txScrim">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="txTitle">
+    <h2 id="txTitle">Catat uang</h2>
+    <p class="desc" id="txDesc"></p>
+    <div class="seg" id="txSeg">
+      <button data-type="in" aria-pressed="true">Nabung</button>
+      <button data-type="out" aria-pressed="false">Ambil</button>
+    </div>
+    <label class="fld"><span class="lab">Jumlah (Rp)</span>
+      <input id="fAmount" inputmode="numeric" placeholder="100.000"></label>
+    <label class="fld"><span class="lab">Catatan (opsional)</span>
+      <input id="fNote" placeholder="cth. gaji bulan ini" maxlength="50"></label>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" data-close>Batal</button>
+      <button class="btn btn-primary" id="saveTx">Simpan</button>
+    </div>
+    <div class="tx-list" id="txList"></div>
+  </div>
+</div>
+
+<!-- QR MODAL -->
+<div class="scrim" id="qrScrim">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
+    <h2 id="qrTitle">QR Code</h2>
+    <p class="desc">Tunjukkan QR ini. Bukan QRIS pembayaran resmi.</p>
+    <div class="seg" id="qrSeg">
+      <button data-mode="info" aria-pressed="true">Info tabungan</button>
+      <button data-mode="qris" aria-pressed="false">QRIS-ku</button>
+    </div>
+    <div id="qrisInputWrap" hidden>
+      <label class="fld"><span class="lab">Tempel kode QRIS kamu</span>
+        <textarea id="fQris" placeholder="Tempel teks QRIS dari merchant/e-walletmu (mulai 000201...)"></textarea></label>
+      <p class="hint">Sudah punya QRIS statis sendiri (dari aplikasi merchant)? Tempel teksnya dan aplikasi menggambarnya jadi QR yang bisa dipindai. Aplikasi ini tidak membuat QRIS baru.</p>
+    </div>
+    <div id="qrbox"></div>
+    <p class="qr-cap" id="qrCap"></p>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" data-close>Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="scrim" id="setScrim">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <h2 id="setTitle">Pengaturan</h2>
+    <p class="desc">Milikmu sendiri. Tersimpan di browser ini saja.</p>
+    <label class="fld"><span class="lab">Email kamu</span>
+      <input id="fEmail" type="email" placeholder="email@kamu.com" autocomplete="off"></label>
+    <label class="fld"><span class="lab">PIN kunci (4 angka, kosongkan untuk tanpa kunci)</span>
+      <input id="fPin" inputmode="numeric" maxlength="4" placeholder="----" autocomplete="off"></label>
+    <p class="hint">Halaman ini sudah privat — hanya muncul di akun Claude-mu sampai kamu sendiri yang membagikannya. PIN di atas adalah kunci tambahan di perangkat ini, bukan pengaman tingkat bank. Persetujuan akses lewat email sungguhan butuh server login khusus.</p>
+    <div class="sheet-actions">
+      <button class="btn btn-danger btn-sm" id="wipeBtn">Hapus semua data</button>
+      <button class="btn btn-primary" id="saveSet">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
