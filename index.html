@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Tabunganku</title>
-<meta name="claude:search" content="Tabunganku is a minimal black-and-white savings tracker in Indonesian with real email+password login (Supabase). Create separate savings pots for different goals, set a target, log deposits and withdrawals, and watch progress and totals in Rupiah. Each account's data is stored privately in the cloud and syncs across devices. Light and dark themes.">
+<meta name="claude:search" content="Tabunganku is a bold, modern savings tracker in Indonesian with real email+password login (Supabase). Create separate colorful savings pots for different goals, set a target and target date, log deposits and withdrawals, see a growth chart, per-week savings suggestions, and a celebration when a goal is reached. Each account's data is stored privately in the cloud and syncs across devices. Light and dark themes.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.js"></script>
 </head>
@@ -51,15 +51,16 @@
     </button>
   </header>
 
-  <section class="summary">
-    <div class="label">Total semua tabungan</div>
-    <div class="total tnum" id="grandTotal">Rp0</div>
-    <div class="sub" id="grandSub">Belum ada tabungan</div>
-    <div class="bar"><span id="grandBar" style="width:0%"></span></div>
-    <div class="summary-foot">
-      <div class="mini"><b class="tnum" id="potCount">0</b><span>celengan</span></div>
-      <div class="mini"><b class="tnum" id="grandTarget">Rp0</b><span>total target</span></div>
-      <div class="mini"><b class="tnum" id="grandPct">0%</b><span>tercapai</span></div>
+  <section class="hero">
+    <div class="hero-greet" id="heroGreet">Halo</div>
+    <div class="hero-label">Total semua tabungan</div>
+    <div class="hero-total tnum" id="grandTotal">Rp0</div>
+    <div class="hero-sub" id="grandSub">Belum ada tabungan</div>
+    <div class="hero-bar"><span id="grandBar"></span></div>
+    <div class="hero-foot">
+      <div class="hero-stat"><b class="tnum" id="potCount">0</b><span>celengan</span></div>
+      <div class="hero-stat"><b class="tnum" id="grandTarget">Rp0</b><span>total target</span></div>
+      <div class="hero-stat"><b class="tnum" id="grandPct">0%</b><span>tercapai</span></div>
     </div>
   </section>
 
@@ -103,6 +104,8 @@
     </div>
     <label class="fld"><span class="lab">Target tanggal (opsional)</span>
       <input id="fDeadline" type="date"></label>
+    <label class="fld"><span class="lab">Warna</span>
+      <div class="swatches" id="fColor"></div></label>
     <div id="delZone"></div>
     <div class="sheet-actions">
       <button class="btn btn-ghost" data-close>Batal</button>
@@ -137,9 +140,11 @@
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
     <h2 id="setTitle">Pengaturan</h2>
     <p class="desc">Akun & data kamu.</p>
+    <label class="fld"><span class="lab">Nama panggilan (buat sapaan)</span>
+      <input id="fProfileName" placeholder="cth. Atik" maxlength="20"></label>
     <label class="fld"><span class="lab">Email akun</span>
       <input id="fEmail" type="email" readonly></label>
-    <p class="hint">Data tabunganmu tersimpan di cloud dan hanya bisa diakses dengan akun ini — aman dan sinkron di semua perangkat.</p>
+    <p class="note" style="margin-top:0">Data tabunganmu tersimpan di cloud dan hanya bisa diakses dengan akun ini — aman dan sinkron di semua perangkat.</p>
     <div class="sheet-actions">
       <button class="btn btn-danger btn-sm" id="wipeBtn">Hapus semua data</button>
       <button class="btn btn-ghost" id="logoutBtn">Keluar</button>
@@ -150,7 +155,7 @@
 <canvas class="confetti" id="confetti"></canvas>
 <div class="celebrate" id="celebrate" hidden>
   <div class="celebrate-box">
-    <div class="cel-badge">✓</div>
+    <div class="cel-badge"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
     <h2>Target tercapai!</h2>
     <p id="celMsg"></p>
   </div>

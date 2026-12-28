@@ -24,6 +24,14 @@
   const genId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   function liveFormat(el){el.addEventListener("input",()=>{const v=digits(el.value);el.value=v?v.toLocaleString("id-ID"):"";});}
   const potBalance=p=>p.tx.reduce((a,t)=>a+(t.type==="in"?t.amount:-t.amount),0);
+  const PALETTE=["#2563eb","#ec4899","#f59e0b","#14b8a6","#f43f5e","#8b5cf6","#06b6d4","#10b981"];
+  function greeting(){
+    const h=new Date().getHours();
+    let g="Selamat malam";
+    if(h>=4&&h<11)g="Selamat pagi";else if(h<15)g="Selamat siang";else if(h<19)g="Selamat sore";
+    const nm=(state.profileName||"").trim();
+    return g+(nm?", "+nm:"");
+  }
 
   // ---------- data (cloud) ----------
   function cacheRead(){
@@ -41,8 +49,8 @@
     try{
       const {data,error}=await sb.from("savings").select("data").eq("user_id",user.id).maybeSingle();
       if(error){console.warn(error);toast("Gagal memuat data (cek koneksi/tabel)");return;}
-      if(data&&data.data){state={pots:(data.data.pots||[])};}
-      else{state={pots:[]};}
+      if(data&&data.data){state={pots:(data.data.pots||[]),profileName:data.data.profileName||""};}
+      else{state={pots:[],profileName:""};}
       ensureTs();cacheWrite();render();
     }catch(e){console.warn(e);toast("Gagal memuat data");}
   }
@@ -56,7 +64,7 @@
     try{
       const {error}=await sb.from("savings").upsert({
         user_id:user.id,
-        data:{pots:state.pots},
+        data:{pots:state.pots,profileName:state.profileName||""},
         updated_at:new Date().toISOString()
       });
       if(error){console.warn(error);toast("Gagal menyimpan ke cloud");}
@@ -133,6 +141,7 @@
   function render(){
     if(user)$("#emailShow").textContent=user.email||"";
     applyTheme();
+    $("#heroGreet").textContent=greeting();
     let total=0,target=0;
     state.pots.forEach(p=>{total+=potBalance(p);target+=p.target||0;});
     $("#grandTotal").textContent=fmt(total);
@@ -146,39 +155,59 @@
 
     const grid=$("#potGrid");grid.innerHTML="";
     if(!state.pots.length){
-      grid.innerHTML='<div class="empty"><b>Belum ada tabungan</b>Ketuk "+ Tambah tabungan" untuk mulai menabung terpisah per tujuan.</div>';
+      grid.innerHTML='<div class="empty"><div class="empty-badge"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></div><b>Belum ada tabungan</b><p>Buat celengan pertamamu — pisahkan tabungan sesuai tujuan biar makin semangat.</p><button class="btn btn-primary" id="emptyAdd">+ Buat tabungan</button></div>';
+      const ea=$("#emptyAdd");if(ea)ea.onclick=()=>openPot(null);
       return;
     }
     state.pots.forEach(p=>{
       const bal=potBalance(p);
       const ppct=p.target>0?Math.min(100,bal/p.target*100):0;
       const done=p.target>0&&bal>=p.target;
+      const color=p.color||PALETTE[0];
       const el=document.createElement("div");
       el.className="pot";
+      el.style.setProperty("--pc",color);
       el.innerHTML=`
-        <div class="pot-head-row">
-          <div class="pot-top">
-            <div class="pot-mono">${esc(monogram(p.name))}</div>
-            <div>
-              <div class="pot-name">${esc(p.name)}</div>
-              <div class="pot-acc">${esc(p.account||"-")}</div>
-            </div>
+        <div class="pot-top">
+          <div class="pot-chip">${esc(monogram(p.name))}</div>
+          <div style="min-width:0">
+            <div class="pot-name">${esc(p.name)}</div>
+            <div class="pot-acc">${esc(p.account||"-")}</div>
           </div>
-          ${done?'<span class="pot-done">Tercapai</span>':''}
+          ${p.target>0?`<span class="pot-pctchip">${Math.round(ppct)}%</span>`:""}
         </div>
         <div>
           <div class="pot-amt tnum">${fmt(bal)}</div>
           <div class="pot-target tnum">${p.target>0?("dari "+fmt(p.target)):"tanpa target"}</div>
         </div>
-        <div class="bar"><span style="width:${ppct}%"></span></div>
-        <div class="pot-pct">${p.target>0?Math.round(ppct)+"% tercapai":""}</div>
-        ${deadlineInfo(p,bal,done)}
+        <div class="pbar"><span style="width:${ppct}%"></span></div>
+        ${done
+          ?'<span class="pot-done-tag"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Tercapai</span>'
+          :deadlineInfo(p,bal,done)}
+        ${done?"":`<div class="quick">
+          <button data-quick="${p.id}" data-amt="50000">+50rb</button>
+          <button data-quick="${p.id}" data-amt="100000">+100rb</button>
+          <button data-quick="${p.id}" data-amt="200000">+200rb</button>
+        </div>`}
         <div class="pot-actions">
           <button class="btn btn-primary btn-sm" data-tx="${p.id}">+ Catat</button>
           <button class="btn btn-ghost btn-sm" data-edit="${p.id}">Edit</button>
         </div>`;
       grid.appendChild(el);
     });
+  }
+
+  // instant deposit from quick chips
+  function quickAdd(id,amt){
+    const p=state.pots.find(x=>x.id===id);if(!p||!amt)return;
+    const before=potBalance(p);
+    const d=new Date();
+    const date=d.toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"})+" "+d.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
+    p.tx.push({id:genId(),type:"in",amount:amt,note:"",date,ts:Date.now()});
+    const after=potBalance(p);
+    save();render();
+    if(p.target>0&&before<p.target&&after>=p.target)celebrate(p.name);
+    else toast("Ditabung "+fmt(amt));
   }
 
   // ---------- timestamps (untuk grafik) ----------
@@ -285,7 +314,12 @@
   addEventListener("keydown",e=>{if(e.key==="Escape")$$(".scrim.open").forEach(s=>s.classList.remove("open"));});
 
   // ---------- pot modal ----------
-  let editId=null;
+  let editId=null,potColor=PALETTE[0];
+  function renderSwatches(sel){
+    potColor=sel;
+    $("#fColor").innerHTML=PALETTE.map(c=>`<button type="button" data-c="${c}" aria-pressed="${c===sel}" style="background:${c}" aria-label="warna"></button>`).join("");
+  }
+  $("#fColor").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;renderSwatches(b.dataset.c);});
   function openPot(id){
     editId=id||null;
     const p=id?state.pots.find(x=>x.id===id):null;
@@ -294,6 +328,7 @@
     $("#fTarget").value=p&&p.target?p.target.toLocaleString("id-ID"):"";
     $("#fAccount").value=p?p.account:"GoPay";
     $("#fDeadline").value=p&&p.deadline?p.deadline:"";
+    renderSwatches((p&&p.color)||PALETTE[state.pots.length%PALETTE.length]);
     $("#delZone").innerHTML=id?'<button class="btn btn-danger btn-sm" id="delPot" style="width:100%;justify-content:center;margin-bottom:10px">Hapus tabungan ini</button>':"";
     if(id)$("#delPot").onclick=()=>askDelete(id);
     open("potScrim");
@@ -313,9 +348,9 @@
     const deadline=$("#fDeadline").value||"";
     if(editId){
       const p=state.pots.find(x=>x.id===editId);
-      p.name=name;p.target=target;p.account=account;p.deadline=deadline;
+      p.name=name;p.target=target;p.account=account;p.deadline=deadline;p.color=potColor;
     }else{
-      state.pots.push({id:genId(),name,target,account,deadline,tx:[]});
+      state.pots.push({id:genId(),name,target,account,deadline,color:potColor,tx:[]});
     }
     save();render();close("potScrim");toast(editId?"Tersimpan":"Tabungan ditambahkan");
   };
@@ -339,7 +374,7 @@
     if(!p.tx.length){l.innerHTML='<div class="tx-empty">Belum ada catatan</div>';return;}
     l.innerHTML=p.tx.slice().reverse().map(t=>`
       <div class="tx">
-        <div class="tx-ic">${t.type==="in"?"+":"\u2212"}</div>
+        <div class="tx-ic ${t.type==="in"?"in":"out"}">${t.type==="in"?"+":"\u2212"}</div>
         <div class="tx-main"><b>${t.note?esc(t.note):(t.type==="in"?"Nabung":"Ambil")}</b><span>${esc(t.date)}</span></div>
         <div class="tx-amt ${t.type==="in"?"in":"out"}">${t.type==="in"?"+":"\u2212"}${fmt(t.amount)}</div>
       </div>`).join("");
@@ -361,12 +396,13 @@
   };
 
   // ---------- settings ----------
-  $("#settingsBtn").onclick=()=>{$("#fEmail").value=user?user.email:"";open("setScrim");};
+  $("#settingsBtn").onclick=()=>{$("#fEmail").value=user?user.email:"";$("#fProfileName").value=state.profileName||"";open("setScrim");};
+  $("#fProfileName").addEventListener("input",()=>{state.profileName=$("#fProfileName").value.trim();$("#heroGreet").textContent=greeting();save();});
   $("#logoutBtn").onclick=async()=>{await sb.auth.signOut();close("setScrim");};
   $("#wipeBtn").onclick=()=>{
     const b=$("#wipeBtn");
     if(b.dataset.sure){
-      state={pots:[]};save();render();close("setScrim");toast("Semua data dihapus");
+      state={pots:[],profileName:state.profileName||""};save();render();close("setScrim");toast("Semua data dihapus");
       delete b.dataset.sure;b.textContent="Hapus semua data";
     }else{
       b.dataset.sure="1";b.textContent="Ketuk lagi untuk yakin";
@@ -377,7 +413,8 @@
   // ---------- grid delegation ----------
   $("#potGrid").addEventListener("click",e=>{
     const b=e.target.closest("button");if(!b)return;
-    if(b.dataset.tx)openTx(b.dataset.tx);
+    if(b.dataset.quick)quickAdd(b.dataset.quick,digits(b.dataset.amt));
+    else if(b.dataset.tx)openTx(b.dataset.tx);
     else if(b.dataset.edit)openPot(b.dataset.edit);
   });
 
