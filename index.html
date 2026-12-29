@@ -11,6 +11,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tabunganku">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="description" content="Tabunganku — catat tabunganmu per tujuan, atur target dan tanggal, lihat grafik perkembangan, dan dapat notifikasi. Data privat per akun, tersimpan di cloud dan sinkron di semua perangkat.">
 <meta name="claude:search" content="Tabunganku is a bold, modern savings tracker in Indonesian with real email+password login (Supabase). Create separate colorful savings pots for different goals, set a target and target date, log deposits and withdrawals, see a growth chart, per-week savings suggestions, and a celebration when a goal is reached. Each account's data is stored privately in the cloud and syncs across devices. Light and dark themes.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -34,7 +36,11 @@
       <label class="fld"><span class="lab">Email</span>
         <input id="authEmail" type="email" autocomplete="email" placeholder="email@kamu.com"></label>
       <label class="fld"><span class="lab">Password</span>
-        <input id="authPass" type="password" autocomplete="current-password" placeholder="minimal 6 karakter"></label>
+        <div class="pw-wrap">
+          <input id="authPass" type="password" autocomplete="current-password" placeholder="minimal 6 karakter">
+          <button type="button" class="pw-toggle" id="togglePw" aria-pressed="false">Lihat</button>
+        </div></label>
+      <div class="forgot-row" id="forgotRow"><button type="button" class="link-btn" id="forgotPw">Lupa password?</button></div>
       <p class="auth-msg" id="authMsg" hidden></p>
       <button class="btn btn-primary" id="authSubmit" type="submit">Masuk</button>
     </form>
@@ -42,7 +48,7 @@
   </div>
 </div>
 
-<div class="wrap" id="app" hidden>
+<main class="wrap" id="app" hidden>
   <header class="topbar">
     <div class="mark">T</div>
     <div class="brand">
@@ -74,7 +80,6 @@
   <section class="chart-card" id="chartCard" hidden>
     <div class="chart-head">
       <div class="label">Perkembangan tabungan</div>
-      <div class="chart-now tnum" id="chartNow"></div>
     </div>
     <div id="chart"></div>
   </section>
@@ -89,7 +94,7 @@
   <p class="note">
     Nama e-wallet/bank hanya label untuk menandai lokasi uangmu — aplikasi ini belum tersambung langsung ke GoPay, OVO, Dana, ShopeePay, Mandiri, atau BCA, jadi jumlah tabungan dicatat manual. Data tabunganmu tersimpan privat di akunmu.
   </p>
-</div>
+</main>
 
 <!-- POT MODAL -->
 <div class="scrim" id="potScrim">
@@ -111,8 +116,8 @@
     </div>
     <label class="fld"><span class="lab">Target tanggal (opsional)</span>
       <input id="fDeadline" type="date"></label>
-    <label class="fld"><span class="lab">Warna</span>
-      <div class="swatches" id="fColor"></div></label>
+    <div class="fld"><span class="lab">Warna</span>
+      <div class="swatches" id="fColor"></div></div>
     <div id="delZone"></div>
     <div class="sheet-actions">
       <button class="btn btn-ghost" data-close>Batal</button>
@@ -151,9 +156,13 @@
       <input id="fProfileName" placeholder="cth. Atik" maxlength="20"></label>
     <label class="fld"><span class="lab">Email akun</span>
       <input id="fEmail" type="email" readonly></label>
-    <div class="fld"><span class="lab">Notifikasi</span>
+    <div class="fld"><span class="lab">Notifikasi pop-up</span>
       <button type="button" class="btn btn-ghost" id="notifBtn" style="width:100%;justify-content:center">Aktifkan notifikasi</button>
-      <p class="note" style="margin-top:6px">Pemberitahuan muncul saat kamu menabung, menarik uang, atau target tercapai — walau web tidak sedang dibuka.</p>
+      <p class="note" style="margin-top:6px">Pop-up muncul di perangkat ini saat kamu mencatat menabung, menarik uang, atau target tercapai. Di HP, tambahkan ke Layar Utama agar lebih andal.</p>
+    </div>
+    <div class="fld"><span class="lab">Email transaksi</span>
+      <button type="button" class="btn btn-ghost" id="emailBtn" style="width:100%;justify-content:center">Aktifkan email transaksi</button>
+      <p class="note" style="margin-top:6px">Kirim email ke akunmu tiap menabung atau menarik. Beberapa transaksi beruntun digabung jadi satu email.</p>
     </div>
     <p class="note" style="margin-top:0">Data tabunganmu tersimpan di cloud dan hanya bisa diakses dengan akun ini — aman dan sinkron di semua perangkat.</p>
     <div class="sheet-actions">

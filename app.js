@@ -9,28 +9,37 @@
   const cacheKey = uid => "tabunganku_cache_" + uid;
 
   // ---------- state ----------
-  let state = { pots: [] };
+  let state = { pots: [], profileName: "", updatedAt: 0 };
   let user = null;
   let saveTimer = null;
+  let cloudLoaded = false;   // true hanya setelah berhasil ambil data cloud
+  let retryTimer = null;
 
   const $=s=>document.querySelector(s);
   const $$=s=>document.querySelectorAll(s);
 
   // ---------- helpers ----------
   const fmt=n=>"Rp"+Math.round(n||0).toLocaleString("id-ID");
-  const digits=s=>parseInt(String(s).replace(/[^\d]/g,""),10)||0;
+  // "1.000.000,00" -> 1000000 (buang pemisah ribuan & abaikan desimal setelah koma)
+  const digits=s=>{s=String(s==null?"":s);const k=s.indexOf(",");if(k>=0)s=s.slice(0,k);return parseInt(s.replace(/[^\d]/g,""),10)||0;};
   const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const monogram=n=>(String(n||"?").trim()[0]||"?").toUpperCase();
   const genId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   function liveFormat(el){el.addEventListener("input",()=>{const v=digits(el.value);el.value=v?v.toLocaleString("id-ID"):"";});}
-  const potBalance=p=>p.tx.reduce((a,t)=>a+(t.type==="in"?t.amount:-t.amount),0);
+  const potBalance=p=>(p.tx||[]).reduce((a,t)=>a+(t.type==="in"?t.amount:-t.amount),0);
   const PALETTE=["#db2777","#f59e0b","#14b8a6","#8b5cf6","#06b6d4","#10b981","#f43f5e","#2563eb"];
+  function todayStr(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
   function greeting(){
     const h=new Date().getHours();
     let g="Selamat malam";
     if(h>=4&&h<11)g="Selamat pagi";else if(h<15)g="Selamat siang";else if(h<19)g="Selamat sore";
     const nm=(state.profileName||"").trim();
     return g+(nm?", "+nm:"");
+  }
+  function normalize(o){
+    o=o||{};
+    return {pots:(o.pots||[]).map(p=>Object.assign({tx:[]},p,{tx:(p.tx||[])})),
+            profileName:o.profileName||"", updatedAt:o.updatedAt||0};
   }
 
   // ---------- notifikasi (pop-up browser) ----------
@@ -40,8 +49,7 @@
   function pushNotif(title,body){
     if(!notifOn||!notifSupported()||Notification.permission!=="granted")return;
     var opts={body:body,tag:"tabunganku",icon:"icon-192.png",badge:"icon-192.png"};
-    // HP (Android/iOS) butuh service worker; laptop boleh pakai Notification biasa
-    if("serviceWorker" in navigator && navigator.serviceWorker.controller!==undefined){
+    if("serviceWorker" in navigator){
       navigator.serviceWorker.ready.then(function(reg){reg.showNotification(title,opts);})
         .catch(function(){try{new Notification(title,opts);}catch(e){}});
     }else{
@@ -57,12 +65,13 @@
     return false;
   }
   function disableNotif(){notifOn=false;try{localStorage.setItem(LS_NOTIF,"0");}catch(e){}}
-  // Daftarkan service worker (wajib supaya notifikasi muncul di HP)
   if("serviceWorker" in navigator){try{navigator.serviceWorker.register("sw.js");}catch(e){}}
 
-  // ---------- email (EmailJS) — isi 3 kode di bawah setelah daftar di emailjs.com ----------
+  // ---------- email (EmailJS) ----------
   const EMAIL={publicKey:"gE3X44CgiaArpuWm4",serviceId:"service_1dbm1f7",templateId:"template_nhlt53h"};
   const emailConfigured=()=>!!(EMAIL.publicKey&&EMAIL.serviceId&&EMAIL.templateId);
+  const LS_EMAIL="tabunganku_email";
+  let emailOn=(function(){try{return localStorage.getItem(LS_EMAIL)!=="0";}catch(e){return true;}})(); // default nyala
   let emailjsReady=null;
   function loadEmailjs(){
     if(emailjsReady)return emailjsReady;
@@ -76,7 +85,7 @@
     return emailjsReady;
   }
   async function sendMail(kind,v){
-    if(!emailConfigured()||!user||!user.email)return;
+    if(!emailOn||!emailConfigured()||!user||!user.email)return;
     const subject=kind==="in"?("Kamu menabung "+v.amount)
       :kind==="out"?("Penarikan "+v.amount)
       :"🎉 Target tabungan tercapai!";
@@ -91,18 +100,32 @@
       });
     }catch(e){console.warn("email gagal",e);}
   }
+  // Gabungkan beberapa transaksi beruntun jadi 1 email (biar 3 klik tidak jadi 3 email)
+  const mailQ={};
+  function queueMail(kind,v){
+    if(!emailOn||!emailConfigured()||!user||!user.email)return;
+    if(kind==="goal"){sendMail("goal",v);return;}
+    const key=kind+"|"+v.pot;
+    const prev=mailQ[key];
+    const amtNum=(prev?prev.amtNum:0)+(v.amtNum||0);
+    if(prev&&prev.t)clearTimeout(prev.t);
+    const rec={amtNum:amtNum,v:v,t:null};
+    rec.t=setTimeout(()=>{delete mailQ[key];sendMail(kind,Object.assign({},rec.v,{amount:fmt(rec.amtNum)}));},6000);
+    mailQ[key]=rec;
+  }
+  function cancelQueuedMail(pot,kind){const key=kind+"|"+pot;if(mailQ[key]){clearTimeout(mailQ[key].t);delete mailQ[key];}}
 
   // satu transaksi → kabari lewat notifikasi + email
   function onTx(p,type,amt,after,reached){
     if(reached){
       pushNotif("🎉 Target tercapai!","Tabungan \""+p.name+"\" sudah penuh ("+fmt(after)+"). Selamat!");
-      sendMail("goal",{pot:p.name,amount:fmt(amt),balance:fmt(after),target:fmt(p.target)});
+      queueMail("goal",{pot:p.name,amount:fmt(amt),balance:fmt(after),target:fmt(p.target)});
     }else if(type==="in"){
       pushNotif("Berhasil menabung","+"+fmt(amt)+" ke \""+p.name+"\" · saldo "+fmt(after));
-      sendMail("in",{pot:p.name,amount:fmt(amt),balance:fmt(after)});
+      queueMail("in",{pot:p.name,amtNum:amt,amount:fmt(amt),balance:fmt(after)});
     }else{
       pushNotif("Penarikan dicatat","−"+fmt(amt)+" dari \""+p.name+"\" · saldo "+fmt(after));
-      sendMail("out",{pot:p.name,amount:fmt(amt),balance:fmt(after)});
+      queueMail("out",{pot:p.name,amtNum:amt,amount:fmt(amt),balance:fmt(after)});
     }
   }
 
@@ -116,17 +139,32 @@
     if(!user)return;
     try{localStorage.setItem(cacheKey(user.id),JSON.stringify(state));}catch(e){}
   }
+  function scheduleRetryLoad(){
+    clearTimeout(retryTimer);
+    retryTimer=setTimeout(()=>{if(user&&!cloudLoaded)loadData();},5000);
+  }
   async function loadData(){
     const c=cacheRead();
-    if(c&&c.pots){state=c;ensureTs();render();}
+    if(c&&c.pots){state=normalize(c);ensureTs();render();}
     try{
-      const {data,error}=await sb.from("savings").select("data").eq("user_id",user.id).maybeSingle();
-      if(error){console.warn(error);toast("Gagal memuat data (cek koneksi/tabel)");return;}
-      if(data&&data.data){state={pots:(data.data.pots||[]),profileName:data.data.profileName||""};}
-      else{state={pots:[],profileName:""};}
-      ensureTs();cacheWrite();render();
-    }catch(e){console.warn(e);toast("Gagal memuat data");}
+      const {data,error}=await sb.from("savings").select("data,updated_at").eq("user_id",user.id).maybeSingle();
+      if(error){console.warn(error);cloudLoaded=false;toast("Offline — perubahan disimpan sementara di perangkat ini");scheduleRetryLoad();return;}
+      const cloud=data&&data.data?data.data:null;
+      const cloudUpd=cloud&&cloud.updatedAt?cloud.updatedAt:(data&&data.updated_at?Date.parse(data.updated_at):0);
+      const localUpd=(c&&c.updatedAt)?c.updatedAt:0;
+      if(c&&c.pots&&localUpd>cloudUpd){
+        // Versi lokal lebih baru (mis. tadi offline) → pertahankan lokal, dorong ke cloud
+        state=normalize(c);cloudLoaded=true;ensureTs();cacheWrite();render();saveNow();
+      }else if(cloud){
+        state={pots:cloud.pots||[],profileName:cloud.profileName||"",updatedAt:cloudUpd};
+        cloudLoaded=true;ensureTs();cacheWrite();render();
+      }else{
+        state={pots:[],profileName:(c&&c.profileName)||"",updatedAt:localUpd};
+        cloudLoaded=true;ensureTs();cacheWrite();render();
+      }
+    }catch(e){console.warn(e);cloudLoaded=false;toast("Gagal memuat data — mencoba lagi");scheduleRetryLoad();}
   }
+  function touch(){state.updatedAt=Date.now();}
   function scheduleSave(){
     cacheWrite();
     clearTimeout(saveTimer);
@@ -134,17 +172,22 @@
   }
   async function saveNow(){
     if(!user)return;
+    if(!cloudLoaded)return; // jangan menimpa cloud sebelum berhasil memuatnya (cegah data tertimpa)
     try{
       const {error}=await sb.from("savings").upsert({
         user_id:user.id,
-        data:{pots:state.pots,profileName:state.profileName||""},
-        updated_at:new Date().toISOString()
+        data:{pots:state.pots,profileName:state.profileName||"",updatedAt:state.updatedAt},
+        updated_at:new Date(state.updatedAt||Date.now()).toISOString()
       });
-      if(error){console.warn(error);toast("Gagal menyimpan ke cloud");}
-    }catch(e){console.warn(e);toast("Gagal menyimpan");}
+      if(error){console.warn(error);toast("Gagal menyimpan ke cloud — mencoba lagi");clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,4000);}
+    }catch(e){console.warn(e);clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,4000);}
   }
+  function flushSave(){if(saveTimer){clearTimeout(saveTimer);saveTimer=null;}return saveNow();}
+  // Simpan catatan terakhir sebelum tab ditutup/disembunyikan
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")flushSave();});
+  addEventListener("pagehide",()=>{flushSave();});
   // called by every mutation
-  function save(){scheduleSave();}
+  function save(){touch();scheduleSave();}
 
   // ---------- auth UI ----------
   let authMode="login";
@@ -156,6 +199,7 @@
     $("#authSub").textContent=m==="login"?"Masuk untuk melihat tabunganmu":"Buat akun baru untuk mulai menabung";
     $("#authSubmit").textContent=m==="login"?"Masuk":"Daftar";
     $("#authPass").setAttribute("autocomplete",m==="login"?"current-password":"new-password");
+    const fp=$("#forgotRow");if(fp)fp.style.display=m==="login"?"block":"none";
     authMsg("");
   }
   function authMsg(text,ok){
@@ -170,25 +214,40 @@
     const pass=$("#authPass").value;
     if(!email||!pass){authMsg("Isi email dan password dulu.");return;}
     if(pass.length<6){authMsg("Password minimal 6 karakter.");return;}
-    const btn=$("#authSubmit");btn.disabled=true;const old=btn.textContent;btn.textContent="Mohon tunggu...";
+    const btn=$("#authSubmit");btn.disabled=true;btn.textContent="Mohon tunggu...";
     try{
       if(authMode==="signup"){
         const {data,error}=await sb.auth.signUp({email,password:pass});
         if(error){authMsg(terjemahError(error.message));}
-        else if(!data.session){authMsg("Akun dibuat. Cek email untuk konfirmasi, lalu Masuk.",true);setAuthMode("login");}
-        // if session exists, onAuthStateChange handles it
+        else if(!data.session){setAuthMode("login");authMsg("Akun dibuat! Cek email untuk konfirmasi, lalu Masuk.",true);}
+        // kalau sesi langsung ada, onAuthStateChange yang menangani
       }else{
         const {error}=await sb.auth.signInWithPassword({email,password:pass});
         if(error){authMsg(terjemahError(error.message));}
       }
     }catch(err){authMsg("Terjadi kesalahan. Coba lagi.");}
-    btn.disabled=false;btn.textContent=old;
+    btn.disabled=false;btn.textContent=(authMode==="login"?"Masuk":"Daftar");
   });
+  // Lihat/sembunyikan password
+  const tpw=$("#togglePw");
+  if(tpw)tpw.onclick=()=>{const inp=$("#authPass");const show=inp.type==="password";inp.type=show?"text":"password";tpw.setAttribute("aria-pressed",show?"true":"false");tpw.textContent=show?"Sembunyikan":"Lihat";inp.focus();};
+  // Lupa password
+  const fpw=$("#forgotPw");
+  if(fpw)fpw.onclick=async()=>{
+    const email=$("#authEmail").value.trim();
+    if(!email){authMsg("Isi email dulu, lalu klik 'Lupa password'.");$("#authEmail").focus();return;}
+    try{
+      const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+      if(error)authMsg(terjemahError(error.message));
+      else authMsg("Link reset password sudah dikirim ke email kamu.",true);
+    }catch(e){authMsg("Gagal mengirim link reset. Coba lagi.");}
+  };
   function terjemahError(m){
     m=(m||"").toLowerCase();
     if(m.includes("invalid login"))return "Email atau password salah.";
     if(m.includes("already registered")||m.includes("already been registered"))return "Email sudah terdaftar. Coba Masuk.";
     if(m.includes("confirm"))return "Email belum dikonfirmasi. Cek inbox kamu.";
+    if(m.includes("rate")||m.includes("seconds"))return "Terlalu sering. Tunggu sebentar lalu coba lagi.";
     if(m.includes("password"))return "Password tidak sesuai (minimal 6 karakter).";
     return "Gagal: "+m;
   }
@@ -215,14 +274,19 @@
     if(user)$("#emailShow").textContent=user.email||"";
     applyTheme();
     $("#heroGreet").textContent=greeting();
-    let total=0,target=0;
-    state.pots.forEach(p=>{total+=potBalance(p);target+=p.target||0;});
+    let total=0,targetTotal=0,toward=0;
+    state.pots.forEach(p=>{
+      const b=potBalance(p);total+=b;
+      if(p.target>0){targetTotal+=p.target;toward+=Math.min(Math.max(b,0),p.target);}
+    });
     $("#grandTotal").textContent=fmt(total);
     $("#potCount").textContent=state.pots.length;
-    $("#grandTarget").textContent=fmt(target);
-    $("#grandPct").textContent=(target>0?Math.min(100,Math.round(total/target*100)):0)+"%";
-    $("#grandBar").style.width=(target>0?Math.min(100,total/target*100):0)+"%";
-    $("#grandSub").textContent=state.pots.length?("Terkumpul dari "+state.pots.length+" celengan"):"Belum ada tabungan — tambah satu";
+    $("#grandTarget").textContent=fmt(targetTotal);
+    $("#grandPct").textContent=(targetTotal>0?Math.round(toward/targetTotal*100):0)+"%";
+    $("#grandBar").style.width=(targetTotal>0?Math.min(100,toward/targetTotal*100):0)+"%";
+    $("#grandSub").textContent=!state.pots.length?"Belum ada tabungan — tambah satu"
+      :targetTotal>0?("Kurang "+fmt(Math.max(0,targetTotal-toward))+" menuju semua target")
+      :"Catat tabunganmu biar makin teratur";
 
     renderChart();
 
@@ -234,8 +298,9 @@
     }
     state.pots.forEach(p=>{
       const bal=potBalance(p);
-      const ppct=p.target>0?Math.min(100,bal/p.target*100):0;
-      const done=p.target>0&&bal>=p.target;
+      const hasTarget=p.target>0;
+      const ppct=hasTarget?Math.min(100,Math.max(0,bal)/p.target*100):0;
+      const done=hasTarget&&bal>=p.target;
       const color=p.color||PALETTE[0];
       const el=document.createElement("div");
       el.className="pot";
@@ -247,13 +312,13 @@
             <div class="pot-name">${esc(p.name)}</div>
             <div class="pot-acc">${esc(p.account||"-")}</div>
           </div>
-          ${p.target>0?`<span class="pot-pctchip">${Math.round(ppct)}%</span>`:""}
+          ${hasTarget?`<span class="pot-pctchip">${Math.round(ppct)}%</span>`:""}
         </div>
         <div>
           <div class="pot-amt tnum">${fmt(bal)}</div>
-          <div class="pot-target tnum">${p.target>0?("dari "+fmt(p.target)):"tanpa target"}</div>
+          <div class="pot-target tnum">${hasTarget?("dari "+fmt(p.target)):"tanpa target"}</div>
         </div>
-        <div class="pbar"><span style="width:${ppct}%"></span></div>
+        ${hasTarget?`<div class="pbar"><span style="width:${ppct}%"></span></div>`:""}
         ${done
           ?'<span class="pot-done-tag"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Tercapai</span>'
           :deadlineInfo(p,bal,done)}
@@ -263,33 +328,41 @@
           <button data-quick="${p.id}" data-amt="200000">+200rb</button>
         </div>`}
         <div class="pot-actions">
-          <button class="btn btn-primary btn-sm" data-tx="${p.id}">+ Catat</button>
+          <button class="btn btn-ghost btn-sm" data-tx="${p.id}">+ Catat</button>
           <button class="btn btn-ghost btn-sm" data-edit="${p.id}">Edit</button>
         </div>`;
       grid.appendChild(el);
     });
   }
 
-  // instant deposit from quick chips
+  // instant deposit from quick chips (dengan Urungkan)
   function quickAdd(id,amt){
     const p=state.pots.find(x=>x.id===id);if(!p||!amt)return;
     const before=potBalance(p);
     const d=new Date();
     const date=d.toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"})+" "+d.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
-    p.tx.push({id:genId(),type:"in",amount:amt,note:"",date,ts:Date.now()});
+    const tx={id:genId(),type:"in",amount:amt,note:"",date,ts:Date.now()};
+    p.tx.push(tx);
     const after=potBalance(p);
     save();render();
     const reached=p.target>0&&before<p.target&&after>=p.target;
-    if(reached)celebrate(p.name);else toast("Ditabung "+fmt(amt));
+    if(reached)celebrate(p.name);
+    else toast("Ditabung "+fmt(amt),"Urungkan",()=>undoTx(id,tx.id));
     onTx(p,"in",amt,after,reached);
+  }
+  function undoTx(potId,txId){
+    const p=state.pots.find(x=>x.id===potId);if(!p)return;
+    p.tx=p.tx.filter(t=>t.id!==txId);
+    cancelQueuedMail(p.name,"in");
+    save();render();toast("Dibatalkan");
   }
 
   // ---------- timestamps (untuk grafik) ----------
   function ensureTs(){
-    let n=0;state.pots.forEach(p=>p.tx.forEach(t=>{if(!t.ts)n++;}));
+    let n=0;state.pots.forEach(p=>(p.tx||[]).forEach(t=>{if(!t.ts)n++;}));
     if(!n)return;
     let base=Date.now()-n*60000;
-    state.pots.forEach(p=>p.tx.forEach(t=>{if(!t.ts){t.ts=base;base+=60000;}}));
+    state.pots.forEach(p=>(p.tx||[]).forEach(t=>{if(!t.ts){t.ts=base;base+=60000;}}));
   }
 
   // ---------- target tanggal + saran nabung ----------
@@ -311,12 +384,11 @@
   function renderChart(){
     const card=$("#chartCard"),box=$("#chart");
     let evs=[];
-    state.pots.forEach(p=>p.tx.forEach(t=>{if(t.ts)evs.push({ts:t.ts,d:(t.type==="in"?t.amount:-t.amount)});}));
+    state.pots.forEach(p=>(p.tx||[]).forEach(t=>{if(t.ts)evs.push({ts:t.ts,d:(t.type==="in"?t.amount:-t.amount)});}));
     evs.sort((a,b)=>a.ts-b.ts);
     if(evs.length<2){card.hidden=true;box.innerHTML="";return;}
     card.hidden=false;
     let cum=0;const pts=evs.map(e=>({ts:e.ts,v:(cum+=e.d)}));
-    $("#chartNow").textContent=fmt(pts[pts.length-1].v);
     const W=320,H=130,pL=6,pR=6,pT=12,pB=22,base=(H-pB).toFixed(1);
     const minT=pts[0].ts,maxT=pts[pts.length-1].ts;
     const maxV=Math.max.apply(null,pts.map(p=>p.v).concat(1));
@@ -328,7 +400,7 @@
       +pts.map(p=>" L"+X(p.ts).toFixed(1)+" "+Y(p.v).toFixed(1)).join("")
       +" L"+X(maxT).toFixed(1)+" "+base+" Z";
     const fmtD=ts=>new Date(ts).toLocaleDateString("id-ID",{day:"numeric",month:"short"});
-    box.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Grafik perkembangan tabungan">'
+    box.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Grafik perkembangan tabungan">'
       +'<path class="chart-area" d="'+area+'"/>'
       +'<path class="chart-line" d="'+line+'"/>'
       +'<circle class="chart-dot" r="3.4" cx="'+X(maxT).toFixed(1)+'" cy="'+Y(pts[pts.length-1].v).toFixed(1)+'"/>'
@@ -380,12 +452,35 @@
     requestAnimationFrame(frame);
   }
 
-  // ---------- modal infra ----------
-  const open=id=>$("#"+id).classList.add("open");
-  const close=id=>$("#"+id).classList.remove("open");
-  $$("[data-close]").forEach(b=>b.onclick=()=>b.closest(".scrim").classList.remove("open"));
-  $$(".scrim").forEach(s=>s.addEventListener("click",e=>{if(e.target===s)s.classList.remove("open");}));
-  addEventListener("keydown",e=>{if(e.key==="Escape")$$(".scrim.open").forEach(s=>s.classList.remove("open"));});
+  // ---------- modal infra + jebakan fokus (aksesibilitas keyboard) ----------
+  let lastFocus=null;
+  function open(id){lastFocus=document.activeElement;$("#"+id).classList.add("open");}
+  function close(id){$("#"+id).classList.remove("open");if(lastFocus&&lastFocus.focus){try{lastFocus.focus();}catch(e){}}}
+  $$("[data-close]").forEach(b=>b.onclick=()=>close(b.closest(".scrim").id));
+  $$(".scrim").forEach(s=>s.addEventListener("click",e=>{if(e.target===s)close(s.id);}));
+  addEventListener("keydown",e=>{
+    const openScrim=document.querySelector(".scrim.open");
+    if(!openScrim)return;
+    if(e.key==="Escape"){close(openScrim.id);return;}
+    if(e.key==="Tab"){
+      const f=openScrim.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])');
+      const list=Array.prototype.filter.call(f,el=>!el.disabled&&el.offsetParent!==null);
+      if(!list.length)return;
+      const first=list[0],last=list[list.length-1];
+      if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+      else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+    }
+  });
+
+  // ---------- error inline di dekat kolom ----------
+  function fieldErr(sel,msg){
+    const inp=$(sel);if(!inp)return;
+    const host=inp.closest(".fld")||inp.parentNode;
+    let e=host.querySelector(".fld-err");
+    if(!msg){if(e)e.remove();return;}
+    if(!e){e=document.createElement("div");e.className="fld-err";host.appendChild(e);}
+    e.textContent=msg;inp.focus();
+  }
 
   // ---------- pot modal ----------
   let editId=null,potColor=PALETTE[0];
@@ -401,8 +496,10 @@
     $("#fName").value=p?p.name:"";
     $("#fTarget").value=p&&p.target?p.target.toLocaleString("id-ID"):"";
     $("#fAccount").value=p?p.account:"GoPay";
+    $("#fDeadline").min=todayStr();
     $("#fDeadline").value=p&&p.deadline?p.deadline:"";
     renderSwatches((p&&p.color)||PALETTE[state.pots.length%PALETTE.length]);
+    fieldErr("#fName","");fieldErr("#fTarget","");fieldErr("#fDeadline","");
     $("#delZone").innerHTML=id?'<button class="btn btn-danger btn-sm" id="delPot" style="width:100%;justify-content:center;margin-bottom:10px">Hapus tabungan ini</button>':"";
     if(id)$("#delPot").onclick=()=>askDelete(id);
     open("potScrim");
@@ -414,12 +511,13 @@
     $("#delYes").onclick=()=>{state.pots=state.pots.filter(x=>x.id!==id);save();render();close("potScrim");toast("Tabungan dihapus");};
   }
   $("#addPotBtn").onclick=()=>openPot(null);
-  $("#savePot").onclick=()=>{
+  function doSavePot(){
     const name=$("#fName").value.trim();
-    if(!name){toast("Isi dulu nabung buat apa");$("#fName").focus();return;}
+    if(!name){fieldErr("#fName","Isi dulu nabung buat apa");return;}
     const target=digits($("#fTarget").value);
     const account=$("#fAccount").value;
     const deadline=$("#fDeadline").value||"";
+    if(deadline&&deadline<todayStr()){fieldErr("#fDeadline","Tanggal target sudah lewat — pilih hari ini atau nanti");return;}
     if(editId){
       const p=state.pots.find(x=>x.id===editId);
       p.name=name;p.target=target;p.account=account;p.deadline=deadline;p.color=potColor;
@@ -427,7 +525,9 @@
       state.pots.push({id:genId(),name,target,account,deadline,color:potColor,tx:[]});
     }
     save();render();close("potScrim");toast(editId?"Tersimpan":"Tabungan ditambahkan");
-  };
+  }
+  $("#savePot").onclick=doSavePot;
+  ["#fName","#fTarget"].forEach(sel=>$(sel).addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();doSavePot();}}));
 
   // ---------- tx modal ----------
   let txPotId=null,txType="in";
@@ -437,12 +537,13 @@
     $("#txTitle").textContent=p.name;
     $("#txDesc").textContent="Saldo sekarang "+fmt(potBalance(p))+" di "+p.account;
     $("#fAmount").value="";$("#fNote").value="";
+    fieldErr("#fAmount","");
     $$("#txSeg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.type==="in"));
     renderTxList(p);
     open("txScrim");
     setTimeout(()=>$("#fAmount").focus(),120);
   }
-  $$("#txSeg button").forEach(b=>b.onclick=()=>{txType=b.dataset.type;$$("#txSeg button").forEach(x=>x.setAttribute("aria-pressed",x===b));});
+  $$("#txSeg button").forEach(b=>b.onclick=()=>{txType=b.dataset.type;$$("#txSeg button").forEach(x=>x.setAttribute("aria-pressed",x===b));fieldErr("#fAmount","");});
   function renderTxList(p){
     const l=$("#txList");
     if(!p.tx.length){l.innerHTML='<div class="tx-empty">Belum ada catatan</div>';return;}
@@ -451,12 +552,22 @@
         <div class="tx-ic ${t.type==="in"?"in":"out"}">${t.type==="in"?"+":"\u2212"}</div>
         <div class="tx-main"><b>${t.note?esc(t.note):(t.type==="in"?"Nabung":"Ambil")}</b><span>${esc(t.date)}</span></div>
         <div class="tx-amt ${t.type==="in"?"in":"out"}">${t.type==="in"?"+":"\u2212"}${fmt(t.amount)}</div>
+        <button class="tx-del" data-del="${t.id}" aria-label="Hapus catatan" title="Hapus">&times;</button>
       </div>`).join("");
   }
-  $("#saveTx").onclick=()=>{
+  $("#txList").addEventListener("click",e=>{
+    const b=e.target.closest("[data-del]");if(!b)return;
+    const p=state.pots.find(x=>x.id===txPotId);if(!p)return;
+    p.tx=p.tx.filter(t=>t.id!==b.dataset.del);
+    save();renderTxList(p);render();
+    $("#txDesc").textContent="Saldo sekarang "+fmt(potBalance(p))+" di "+p.account;
+    toast("Catatan dihapus");
+  });
+  function doSaveTx(){
     const amt=digits($("#fAmount").value);
-    if(!amt){toast("Isi jumlahnya dulu");$("#fAmount").focus();return;}
+    if(!amt){fieldErr("#fAmount","Isi jumlahnya dulu");return;}
     const p=state.pots.find(x=>x.id===txPotId);
+    if(txType==="out"&&amt>potBalance(p)){fieldErr("#fAmount","Jumlah melebihi saldo ("+fmt(potBalance(p))+")");return;}
     const before=potBalance(p);
     const d=new Date();
     const date=d.toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"})+" "+d.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
@@ -469,10 +580,12 @@
     if(reached){close("txScrim");celebrate(p.name);}
     else{toast(txType==="in"?"Berhasil ditabung":"Dicatat keluar");}
     onTx(p,txType,amt,after,reached);
-  };
+  }
+  $("#saveTx").onclick=doSaveTx;
+  ["#fAmount","#fNote"].forEach(sel=>$(sel).addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();doSaveTx();}}));
 
   // ---------- settings ----------
-  $("#settingsBtn").onclick=()=>{$("#fEmail").value=user?user.email:"";$("#fProfileName").value=state.profileName||"";refreshNotifBtn();open("setScrim");};
+  $("#settingsBtn").onclick=()=>{$("#fEmail").value=user?user.email:"";$("#fProfileName").value=state.profileName||"";refreshNotifBtn();refreshEmailBtn();open("setScrim");};
   function refreshNotifBtn(){
     const b=$("#notifBtn");if(!b)return;
     const on=notifSupported()&&Notification.permission==="granted"&&notifOn;
@@ -485,12 +598,19 @@
     else{const ok=await enableNotif();if(ok){pushNotif("Notifikasi aktif","Kamu akan dikabari saat menabung, menarik, & target tercapai.");}}
     refreshNotifBtn();
   };
+  function refreshEmailBtn(){
+    const b=$("#emailBtn");if(!b)return;
+    b.textContent=emailOn?"Email transaksi aktif ✓ — ketuk untuk matikan":"Aktifkan email transaksi";
+    b.classList.toggle("btn-primary",emailOn);b.classList.toggle("btn-ghost",!emailOn);
+  }
+  const eb=$("#emailBtn");
+  if(eb)eb.onclick=()=>{emailOn=!emailOn;try{localStorage.setItem(LS_EMAIL,emailOn?"1":"0");}catch(e){}toast(emailOn?"Email transaksi dinyalakan":"Email transaksi dimatikan");refreshEmailBtn();};
   $("#fProfileName").addEventListener("input",()=>{state.profileName=$("#fProfileName").value.trim();$("#heroGreet").textContent=greeting();save();});
-  $("#logoutBtn").onclick=async()=>{await sb.auth.signOut();close("setScrim");};
+  $("#logoutBtn").onclick=async()=>{await flushSave();await sb.auth.signOut();close("setScrim");};
   $("#wipeBtn").onclick=()=>{
     const b=$("#wipeBtn");
     if(b.dataset.sure){
-      state={pots:[],profileName:state.profileName||""};save();render();close("setScrim");toast("Semua data dihapus");
+      state={pots:[],profileName:state.profileName||"",updatedAt:Date.now()};save();render();close("setScrim");toast("Semua data dihapus");
       delete b.dataset.sure;b.textContent="Hapus semua data";
     }else{
       b.dataset.sure="1";b.textContent="Ketuk lagi untuk yakin";
@@ -506,9 +626,19 @@
     else if(b.dataset.edit)openPot(b.dataset.edit);
   });
 
-  // ---------- toast ----------
+  // ---------- toast (dengan aksi opsional, mis. Urungkan) ----------
   let toastT;
-  function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("show"),2200);}
+  function toast(msg,actLabel,actFn){
+    const t=$("#toast");t.innerHTML="";
+    const s=document.createElement("span");s.textContent=msg;t.appendChild(s);
+    if(actLabel&&actFn){
+      const b=document.createElement("button");b.className="toast-act";b.type="button";b.textContent=actLabel;
+      b.onclick=()=>{t.classList.remove("show");clearTimeout(toastT);try{actFn();}catch(e){}};
+      t.appendChild(b);
+    }
+    t.classList.add("show");clearTimeout(toastT);
+    toastT=setTimeout(()=>t.classList.remove("show"),actLabel?4500:2200);
+  }
 
   // ---------- live format ----------
   liveFormat($("#fTarget"));liveFormat($("#fAmount"));
@@ -518,8 +648,9 @@
   // ---------- auth boot ----------
   sb.auth.onAuthStateChange((event,session)=>{
     user=session?session.user:null;
+    cloudLoaded=false;
     if(user){showApp();loadData();}
-    else{state={pots:[]};$$(".scrim.open").forEach(s=>s.classList.remove("open"));showAuth();$("#authPass").value="";}
+    else{state={pots:[],profileName:"",updatedAt:0};$$(".scrim.open").forEach(s=>s.classList.remove("open"));showAuth();$("#authPass").value="";}
   });
   (async()=>{
     const {data}=await sb.auth.getSession();
