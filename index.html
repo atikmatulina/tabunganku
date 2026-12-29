@@ -27,7 +27,7 @@
 <div class="auth" id="auth" hidden>
   <div class="auth-card">
     <button class="icon-btn js-lang auth-lang" id="langBtnAuth" type="button">EN</button>
-    <div class="mark mark-lg" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-3V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h0"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/></svg></div>
+    <div class="mark mark-lg" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="10" width="17" height="10.5" rx="3"/><path d="M9.5 13.2h5"/><circle cx="12" cy="6.5" r="3"/></svg></div>
     <h1>Tabunganku</h1>
     <p class="auth-sub" id="authSub">Masuk ke akun Anda untuk melanjutkan.</p>
     <div class="seg" id="authSeg">
@@ -36,7 +36,7 @@
     </div>
     <form id="authForm" novalidate>
       <label class="fld"><span class="lab" data-i18n="lbl_email">Email</span>
-        <input id="authEmail" type="email" autocomplete="email" placeholder="nama@email.com"></label>
+        <input id="authEmail" type="email" autocomplete="email" data-i18n-ph="ph_email" placeholder="Masukkan email"></label>
       <label class="fld"><span class="lab" data-i18n="lbl_password">Kata sandi</span>
         <div class="pw-wrap">
           <input id="authPass" type="password" autocomplete="current-password" placeholder="minimal 6 karakter">
@@ -53,7 +53,7 @@
 
 <main class="wrap" id="app" hidden>
   <header class="topbar">
-    <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-3V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h0"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/></svg></div>
+    <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="10" width="17" height="10.5" rx="3"/><path d="M9.5 13.2h5"/><circle cx="12" cy="6.5" r="3"/></svg></div>
     <div class="brand">
       <h1>Tabunganku</h1>
       <div class="email" id="emailShow">&nbsp;</div>
