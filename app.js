@@ -24,7 +24,7 @@
   const genId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   function liveFormat(el){el.addEventListener("input",()=>{const v=digits(el.value);el.value=v?v.toLocaleString("id-ID"):"";});}
   const potBalance=p=>p.tx.reduce((a,t)=>a+(t.type==="in"?t.amount:-t.amount),0);
-  const PALETTE=["#2563eb","#ec4899","#f59e0b","#14b8a6","#f43f5e","#8b5cf6","#06b6d4","#10b981"];
+  const PALETTE=["#db2777","#f59e0b","#14b8a6","#8b5cf6","#06b6d4","#10b981","#f43f5e","#2563eb"];
   function greeting(){
     const h=new Date().getHours();
     let g="Selamat malam";

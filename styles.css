@@ -1,4 +1,4 @@
-/* Tabunganku — bold & modern. Electric-blue identity, gradient balance panel, colorful goal cards.
+/* Tabunganku — bold & modern. Pink/magenta identity, gradient balance panel, colorful goal cards.
    Display: Sora. Body/UI: Figtree. Mode: app (Operate). */
 :root{
   --bg:#f5f5fb;
@@ -8,20 +8,20 @@
   --text:#17141f;
   --muted:#6d6a7f;
   --line:#e8e6f1;
-  --accent:#2563eb;
-  --accent-2:#3b82f6;
-  --accent-ink:#1d4ed8;
-  --accent-tint:#e7eefc;
+  --accent:#db2777;
+  --accent-2:#ec4899;
+  --accent-ink:#be185d;
+  --accent-tint:#fce7f3;
   --on-accent:#ffffff;
-  --grad:linear-gradient(135deg,#1e5bd6 0%,#2f6bf0 52%,#19a0e6 100%);
-  --grad-soft:linear-gradient(135deg,#3b82f6,#2563eb);
+  --grad:linear-gradient(135deg,#be185d 0%,#db2777 52%,#f0529c 100%);
+  --grad-soft:linear-gradient(135deg,#ec4899,#db2777);
   --good:#0ea371;
   --danger:#be123c;
   --radius:22px;
   --radius-sm:14px;
   --shadow:0 2px 6px rgba(16,24,48,.06), 0 18px 40px -16px rgba(16,24,48,.22);
   --shadow-sm:0 1px 3px rgba(16,24,48,.06), 0 6px 18px -10px rgba(16,24,48,.18);
-  --shadow-accent:0 10px 30px -8px rgba(37,99,235,.5);
+  --shadow-accent:0 10px 30px -8px rgba(219,39,119,.5);
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){
@@ -33,31 +33,31 @@
     --text:#f3f1fb;
     --muted:#9b97b4;
     --line:#2b2740;
-    --accent:#2f6ae8;
-    --accent-2:#5b8cf5;
-    --accent-ink:#9db8ff;
-    --accent-tint:#152138;
+    --accent:#ec4899;
+    --accent-2:#f472b6;
+    --accent-ink:#f9a8d4;
+    --accent-tint:#2a1424;
     --on-accent:#ffffff;
-    --grad:linear-gradient(135deg,#1e5bd6 0%,#2f6bf0 52%,#19a0e6 100%);
-    --grad-soft:linear-gradient(135deg,#3b82f6,#2563eb);
+    --grad:linear-gradient(135deg,#be185d 0%,#db2777 52%,#f0529c 100%);
+    --grad-soft:linear-gradient(135deg,#f472b6,#ec4899);
     --good:#34d399;
     --danger:#fb7185;
     --shadow:0 2px 6px rgba(0,0,0,.4), 0 20px 44px -18px rgba(0,0,0,.7);
     --shadow-sm:0 1px 3px rgba(0,0,0,.4), 0 8px 20px -12px rgba(0,0,0,.6);
-    --shadow-accent:0 12px 34px -8px rgba(37,99,235,.6);
+    --shadow-accent:0 12px 34px -8px rgba(236,72,153,.6);
     color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
   --bg:#0e0d16;--surface:#191726;--surface-2:#211e33;--surface-3:#2b2740;
-  --text:#f3f1fb;--muted:#9b97b4;--line:#2b2740;--accent:#2f6ae8;--accent-2:#5b8cf5;
-  --accent-ink:#9db8ff;--accent-tint:#152138;--on-accent:#ffffff;
-  --grad:linear-gradient(135deg,#1e5bd6 0%,#2f6bf0 52%,#19a0e6 100%);
-  --grad-soft:linear-gradient(135deg,#3b82f6,#2563eb);
+  --text:#f3f1fb;--muted:#9b97b4;--line:#2b2740;--accent:#ec4899;--accent-2:#f472b6;
+  --accent-ink:#f9a8d4;--accent-tint:#2a1424;--on-accent:#ffffff;
+  --grad:linear-gradient(135deg,#be185d 0%,#db2777 52%,#f0529c 100%);
+  --grad-soft:linear-gradient(135deg,#f472b6,#ec4899);
   --good:#34d399;--danger:#fb7185;
   --shadow:0 2px 6px rgba(0,0,0,.4), 0 20px 44px -18px rgba(0,0,0,.7);
   --shadow-sm:0 1px 3px rgba(0,0,0,.4), 0 8px 20px -12px rgba(0,0,0,.6);
-  --shadow-accent:0 12px 34px -8px rgba(37,99,235,.6);
+  --shadow-accent:0 12px 34px -8px rgba(236,72,153,.6);
   color-scheme:dark;
 }
 
