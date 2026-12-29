@@ -132,6 +132,10 @@ button{font-family:inherit;cursor:pointer}
 
 /* pot grid */
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));gap:16px}
+.pot-section{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:14px 2px 0;font-weight:800;font-size:.8rem;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
+.pot-section:first-child{margin-top:0}
+.pot-section::after{content:"";flex:1;height:1px;background:var(--line)}
+.pot-section-n{font-size:.76rem;font-weight:700;color:var(--text);background:var(--surface-2);border:1px solid var(--line);border-radius:99px;padding:1px 9px;text-transform:none;letter-spacing:0}
 .pot{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px;display:flex;flex-direction:column;gap:13px;box-shadow:var(--shadow-sm);transition:transform .16s,box-shadow .16s}
 .pot:hover{transform:translateY(-3px);box-shadow:var(--shadow)}
 .pot-top{display:flex;align-items:center;gap:12px}

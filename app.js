@@ -304,7 +304,8 @@
       const ea=$("#emptyAdd");if(ea)ea.onclick=()=>openPot(null);
       return;
     }
-    state.pots.forEach(p=>{
+    const isDone=p=>p.target>0&&potBalance(p)>=p.target;
+    function potCardEl(p){
       const bal=potBalance(p);
       const hasTarget=p.target>0;
       const ppct=hasTarget?Math.min(100,Math.max(0,bal)/p.target*100):0;
@@ -339,8 +340,22 @@
           <button class="btn btn-ghost btn-sm" data-tx="${p.id}">+ Catat</button>
           <button class="btn btn-ghost btn-sm" data-edit="${p.id}">Edit</button>
         </div>`;
-      grid.appendChild(el);
-    });
+      return el;
+    }
+    function sectionHead(label,n){
+      const h=document.createElement("div");
+      h.className="pot-section";
+      h.innerHTML=`<span>${label}</span><span class="pot-section-n">${n}</span>`;
+      return h;
+    }
+    const proses=state.pots.filter(p=>!isDone(p));
+    const selesai=state.pots.filter(isDone);
+    if(proses.length&&selesai.length)grid.appendChild(sectionHead("Masih diproses",proses.length));
+    proses.forEach(p=>grid.appendChild(potCardEl(p)));
+    if(selesai.length){
+      grid.appendChild(sectionHead("Sudah tercapai 🎉",selesai.length));
+      selesai.forEach(p=>grid.appendChild(potCardEl(p)));
+    }
   }
 
   // instant deposit from quick chips (dengan Urungkan)
