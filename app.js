@@ -336,10 +336,12 @@
           <button data-quick="${p.id}" data-amt="100000">+100rb</button>
           <button data-quick="${p.id}" data-amt="200000">+200rb</button>
         </div>`}
-        <div class="pot-actions">
+        ${done
+          ?`<div class="pot-actions"><button class="btn btn-ghost btn-sm" data-edit="${p.id}" style="width:100%;justify-content:center">Kelola</button></div>`
+          :`<div class="pot-actions">
           <button class="btn btn-ghost btn-sm" data-tx="${p.id}">+ Catat</button>
           <button class="btn btn-ghost btn-sm" data-edit="${p.id}">Edit</button>
-        </div>`;
+        </div>`}`;
       return el;
     }
     function sectionHead(label,n){
@@ -515,7 +517,7 @@
   function openPot(id){
     editId=id||null;
     const p=id?state.pots.find(x=>x.id===id):null;
-    $("#potTitle").textContent=p?"Edit tabungan":"Tabungan baru";
+    $("#potTitle").textContent=p?(p.target>0&&potBalance(p)>=p.target?"Kelola tabungan":"Edit tabungan"):"Tabungan baru";
     $("#fName").value=p?p.name:"";
     $("#fTarget").value=p&&p.target?p.target.toLocaleString("id-ID"):"";
     $("#fAccount").value=p?p.account:"GoPay";
@@ -523,8 +525,8 @@
     $("#fDeadline").value=p&&p.deadline?p.deadline:"";
     renderSwatches((p&&p.color)||PALETTE[state.pots.length%PALETTE.length]);
     fieldErr("#fName","");fieldErr("#fTarget","");fieldErr("#fDeadline","");
-    $("#delZone").innerHTML=id?'<button class="btn btn-danger btn-sm" id="delPot" style="width:100%;justify-content:center;margin-bottom:10px">Hapus tabungan ini</button>':"";
-    if(id)$("#delPot").onclick=()=>askDelete(id);
+    $("#delZone").innerHTML=id?((potBalance(p)>0?'<button class="btn btn-ghost btn-sm" id="withdrawPot" style="width:100%;justify-content:center;margin-bottom:10px">Ambil uang</button>':"")+'<button class="btn btn-danger btn-sm" id="delPot" style="width:100%;justify-content:center;margin-bottom:10px">Hapus tabungan ini</button>'):"";
+    if(id){$("#delPot").onclick=()=>askDelete(id);const w=$("#withdrawPot");if(w)w.onclick=()=>{close("potScrim");openTx(id,"out");};}
     open("potScrim");
     setTimeout(()=>$("#fName").focus(),120);
   }
@@ -554,14 +556,14 @@
 
   // ---------- tx modal ----------
   let txPotId=null,txType="in";
-  function openTx(id){
-    txPotId=id;txType="in";
+  function openTx(id,mode){
+    txPotId=id;txType=(mode==="out")?"out":"in";
     const p=state.pots.find(x=>x.id===id);
     $("#txTitle").textContent=p.name;
     $("#txDesc").textContent="Saldo sekarang "+fmt(potBalance(p))+" di "+p.account;
     $("#fAmount").value="";$("#fNote").value="";
     fieldErr("#fAmount","");
-    $$("#txSeg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.type==="in"));
+    $$("#txSeg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.type===txType));
     renderTxList(p);
     open("txScrim");
     setTimeout(()=>$("#fAmount").focus(),120);
