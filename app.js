@@ -195,11 +195,19 @@
   function showApp(){$("#auth").hidden=true;$("#app").hidden=false;}
   function setAuthMode(m){
     authMode=m;
+    const login=m==="login";
     $$("#authSeg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode===m));
-    $("#authSub").textContent=m==="login"?"Masuk untuk melihat tabunganmu":"Buat akun baru untuk mulai menabung";
-    $("#authSubmit").textContent=m==="login"?"Masuk":"Daftar";
-    $("#authPass").setAttribute("autocomplete",m==="login"?"current-password":"new-password");
-    const fp=$("#forgotRow");if(fp)fp.style.display=m==="login"?"block":"none";
+    $("#authSub").textContent=login?"Sudah punya akun? Masuk di sini.":"Pertama kali ke sini? Buat akun baru — gratis.";
+    $("#authSubmit").textContent=login?"Masuk":"Daftar akun baru";
+    const pass=$("#authPass");
+    pass.setAttribute("autocomplete",login?"current-password":"new-password");
+    pass.placeholder=login?"Password akunmu":"Buat password baru (min. 6 karakter)";
+    const hint=$("#authHint");
+    if(hint){
+      hint.hidden=login;
+      if(!login)hint.textContent="Setelah daftar, kami kirim email konfirmasi. Buka email itu dulu, lalu kembali ke sini untuk Masuk.";
+    }
+    const fp=$("#forgotRow");if(fp)fp.style.display=login?"block":"none";
     authMsg("");
   }
   function authMsg(text,ok){
@@ -226,7 +234,7 @@
         if(error){authMsg(terjemahError(error.message));}
       }
     }catch(err){authMsg("Terjadi kesalahan. Coba lagi.");}
-    btn.disabled=false;btn.textContent=(authMode==="login"?"Masuk":"Daftar");
+    btn.disabled=false;btn.textContent=(authMode==="login"?"Masuk":"Daftar akun baru");
   });
   // Lihat/sembunyikan password
   const tpw=$("#togglePw");
