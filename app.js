@@ -39,7 +39,14 @@
   const notifSupported=()=>("Notification" in window);
   function pushNotif(title,body){
     if(!notifOn||!notifSupported()||Notification.permission!=="granted")return;
-    try{new Notification(title,{body,tag:"tabunganku"});}catch(e){}
+    var opts={body:body,tag:"tabunganku",icon:"icon-192.png",badge:"icon-192.png"};
+    // HP (Android/iOS) butuh service worker; laptop boleh pakai Notification biasa
+    if("serviceWorker" in navigator && navigator.serviceWorker.controller!==undefined){
+      navigator.serviceWorker.ready.then(function(reg){reg.showNotification(title,opts);})
+        .catch(function(){try{new Notification(title,opts);}catch(e){}});
+    }else{
+      try{new Notification(title,opts);}catch(e){}
+    }
   }
   async function enableNotif(){
     if(!notifSupported()){toast("Browser ini tidak mendukung notifikasi");return false;}
@@ -50,6 +57,8 @@
     return false;
   }
   function disableNotif(){notifOn=false;try{localStorage.setItem(LS_NOTIF,"0");}catch(e){}}
+  // Daftarkan service worker (wajib supaya notifikasi muncul di HP)
+  if("serviceWorker" in navigator){try{navigator.serviceWorker.register("sw.js");}catch(e){}}
 
   // ---------- email (EmailJS) — isi 3 kode di bawah setelah daftar di emailjs.com ----------
   const EMAIL={publicKey:"gE3X44CgiaArpuWm4",serviceId:"service_1dbm1f7",templateId:"template_nhlt53h"};
