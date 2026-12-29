@@ -52,7 +52,7 @@
   function disableNotif(){notifOn=false;try{localStorage.setItem(LS_NOTIF,"0");}catch(e){}}
 
   // ---------- email (EmailJS) — isi 3 kode di bawah setelah daftar di emailjs.com ----------
-  const EMAIL={publicKey:"",serviceId:"",templateId:""};
+  const EMAIL={publicKey:"gE3X44CgiaArpuWm4",serviceId:"service_7qct3yf",templateId:"d9ykpso"};
   const emailConfigured=()=>!!(EMAIL.publicKey&&EMAIL.serviceId&&EMAIL.templateId);
   let emailjsReady=null;
   function loadEmailjs(){
