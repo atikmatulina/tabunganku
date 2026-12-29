@@ -49,6 +49,8 @@
       sub_empty:"Belum ada tabungan — tambah satu",
       sub_toward:x=>"Kurang "+x+" menuju semua target",
       sub_track:"Catat tabunganmu biar makin teratur",
+      sub_all_done:"Semua target tercapai",
+      bank_note:"Label e-wallet/bank hanya penanda tempat uangmu — aplikasi ini tidak terhubung ke saldo asli, semua jumlah dicatat manual.",
       empty_title:"Belum ada tabungan",
       empty_body:"Buat celengan pertamamu — pisahkan tabungan sesuai tujuan biar makin semangat.",
       empty_btn:"+ Buat tabungan",
@@ -69,6 +71,7 @@
       tx_empty:"Belum ada catatan", tx_del:"Catatan dihapus",
       err_amount:"Isi jumlahnya dulu",
       err_over:x=>"Jumlah melebihi saldo ("+x+")",
+      err_del_negative:"Tidak bisa dihapus — saldo jadi minus. Hapus penarikannya dulu.",
       toast_in:"Berhasil ditabung", toast_out:"Dicatat keluar",
       toast_quick:x=>"Ditabung "+x, undo:"Urungkan", toast_undone:"Dibatalkan",
       cel_msg:name=>'Tabungan "'+name+'" sudah penuh. Selamat!',
@@ -142,6 +145,8 @@
       sub_empty:"No savings yet — add one",
       sub_toward:x=>x+" to go to reach all goals",
       sub_track:"Track your savings to stay organized",
+      sub_all_done:"All goals reached",
+      bank_note:"The e-wallet/bank label only marks where your money is — this app isn't connected to real balances; all amounts are entered manually.",
       empty_title:"No savings yet",
       empty_body:"Create your first savings — separate them by goal to stay motivated.",
       empty_btn:"+ Create savings",
@@ -162,6 +167,7 @@
       tx_empty:"No records yet", tx_del:"Record deleted",
       err_amount:"Enter the amount first",
       err_over:x=>"Amount exceeds balance ("+x+")",
+      err_del_negative:"Can't delete — balance would go negative. Remove the withdrawal first.",
       toast_in:"Deposited", toast_out:"Withdrawal recorded",
       toast_quick:x=>"Deposited "+x, undo:"Undo", toast_undone:"Undone",
       cel_msg:name=>'"'+name+'" is complete. Congrats!',
@@ -229,7 +235,8 @@
   // ---------- helpers ----------
   const fmt=n=>"Rp"+Math.round(n||0).toLocaleString("id-ID");
   // "1.000.000,00" -> 1000000 (buang pemisah ribuan & abaikan desimal setelah koma)
-  const digits=s=>{s=String(s==null?"":s);const k=s.indexOf(",");if(k>=0)s=s.slice(0,k);return parseInt(s.replace(/[^\d]/g,""),10)||0;};
+  // Ambil hanya angka — tahan banting ke format ribuan Indonesia (1.000.000) maupun Inggris (1,000,000)
+  const digits=s=>parseInt(String(s==null?"":s).replace(/[^\d]/g,""),10)||0;
   const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const monogram=n=>(String(n||"?").trim()[0]||"?").toUpperCase();
   const genId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -239,10 +246,11 @@
   function todayStr(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
   function greeting(){
     const h=new Date().getHours();
-    let g=t("greet_night");
-    if(h>=4&&h<11)g=t("greet_morning");else if(h<15)g=t("greet_noon");else if(h<19)g=t("greet_evening");
+    let key;
+    if(lang==="en")key=(h<5?"night":h<12?"morning":h<18?"noon":h<22?"evening":"night");
+    else key=(h<4?"night":h<11?"morning":h<15?"noon":h<18?"evening":"night");
     const nm=(state.profileName||"").trim();
-    return g+(nm?", "+nm:"");
+    return t("greet_"+key)+(nm?", "+nm:"");
   }
   function normalize(o){
     o=o||{};
@@ -498,10 +506,11 @@
     $("#grandTotal").textContent=fmt(total);
     $("#potCount").textContent=state.pots.length;
     $("#grandTarget").textContent=fmt(targetTotal);
-    $("#grandPct").textContent=(targetTotal>0?Math.round(toward/targetTotal*100):0)+"%";
+    const remainAll=Math.max(0,targetTotal-toward);
+    $("#grandPct").textContent=(targetTotal>0?Math.floor(toward/targetTotal*100):0)+"%";
     $("#grandBar").style.width=(targetTotal>0?Math.min(100,toward/targetTotal*100):0)+"%";
     $("#grandSub").textContent=!state.pots.length?t("sub_empty")
-      :targetTotal>0?tf("sub_toward",fmt(Math.max(0,targetTotal-toward)))
+      :targetTotal>0?(remainAll>0?tf("sub_toward",fmt(remainAll)):t("sub_all_done"))
       :t("sub_track");
 
     renderChart();
@@ -529,7 +538,7 @@
             <div class="pot-name">${esc(p.name)}</div>
             <div class="pot-acc">${esc(p.account||"-")}</div>
           </div>
-          ${hasTarget?`<span class="pot-pctchip">${Math.round(ppct)}%</span>`:""}
+          ${hasTarget?`<span class="pot-pctchip">${Math.floor(ppct)}%</span>`:""}
         </div>
         <div>
           <div class="pot-amt tnum">${fmt(bal)}</div>
@@ -716,7 +725,7 @@
   }
 
   // ---------- pot modal ----------
-  let editId=null,potColor=PALETTE[0];
+  let editId=null,editOrigDeadline="",potColor=PALETTE[0];
   function renderSwatches(sel){
     potColor=sel;
     $("#fColor").innerHTML=PALETTE.map(c=>`<button type="button" data-c="${c}" aria-pressed="${c===sel}" style="background:${c}" aria-label="warna"></button>`).join("");
@@ -731,6 +740,7 @@
     $("#fAccount").value=p?p.account:"GoPay";
     $("#fDeadline").min=todayStr();
     $("#fDeadline").value=p&&p.deadline?p.deadline:"";
+    editOrigDeadline=p?(p.deadline||""):"";
     renderSwatches((p&&p.color)||PALETTE[state.pots.length%PALETTE.length]);
     fieldErr("#fName","");fieldErr("#fTarget","");fieldErr("#fDeadline","");
     $("#delZone").innerHTML=id?((potBalance(p)>0?'<button class="btn btn-ghost btn-sm" id="withdrawPot" style="width:100%;justify-content:center;margin-bottom:10px">'+esc(t("withdraw_money"))+'</button>':"")+'<button class="btn btn-danger btn-sm" id="delPot" style="width:100%;justify-content:center;margin-bottom:10px">'+esc(t("del_pot"))+'</button>'):"";
@@ -750,7 +760,7 @@
     const target=digits($("#fTarget").value);
     const account=$("#fAccount").value;
     const deadline=$("#fDeadline").value||"";
-    if(deadline&&deadline<todayStr()){fieldErr("#fDeadline",t("err_date_past"));return;}
+    if(deadline&&deadline<todayStr()&&deadline!==editOrigDeadline){fieldErr("#fDeadline",t("err_date_past"));return;}
     if(editId){
       const p=state.pots.find(x=>x.id===editId);
       p.name=name;p.target=target;p.account=account;p.deadline=deadline;p.color=potColor;
@@ -765,10 +775,12 @@
   // ---------- tx modal ----------
   let txPotId=null,txType="in";
   function openTx(id,mode){
-    txPotId=id;txType=(mode==="out")?"out":"in";
+    txPotId=id;
     const p=state.pots.find(x=>x.id===id);
+    const doneNow=p.target>0&&potBalance(p)>=p.target;
+    const lockOut=doneNow; // hanya kunci "ambil saja" kalau tabungan memang sudah tercapai
+    txType=(mode==="out"||lockOut)?"out":"in";
     $("#txTitle").textContent=p.name;
-    const lockOut=(mode==="out");
     $("#txDesc").textContent=lockOut?tf("tx_desc_done",fmt(potBalance(p))):tf("tx_desc",fmt(potBalance(p)),p.account);
     $("#fAmount").value="";$("#fNote").value="";
     fieldErr("#fAmount","");
@@ -789,13 +801,24 @@
         <button class="tx-del" data-del="${tx.id}" aria-label="${esc(t("tx_del"))}" title="${esc(t("tx_del"))}">&times;</button>
       </div>`).join("");
   }
+  function txDescFor(p){const bal=potBalance(p);return (p.target>0&&bal>=p.target)?tf("tx_desc_done",fmt(bal)):tf("tx_desc",fmt(bal),p.account);}
   $("#txList").addEventListener("click",e=>{
     const b=e.target.closest("[data-del]");if(!b)return;
     const p=state.pots.find(x=>x.id===txPotId);if(!p)return;
-    p.tx=p.tx.filter(t=>t.id!==b.dataset.del);
+    const idx=p.tx.findIndex(t=>t.id===b.dataset.del);if(idx<0)return;
+    const removed=p.tx[idx];
+    const balAfter=potBalance(p)-(removed.type==="in"?removed.amount:-removed.amount);
+    if(balAfter<0){toast(t("err_del_negative"));return;}
+    p.tx.splice(idx,1);
     save();renderTxList(p);render();
-    $("#txDesc").textContent=tf("tx_desc",fmt(potBalance(p)),p.account);
-    toast(t("tx_del"));
+    $("#txDesc").textContent=txDescFor(p);
+    toast(t("tx_del"),t("undo"),()=>{
+      const pp=state.pots.find(x=>x.id===txPotId);if(!pp)return;
+      pp.tx.splice(Math.min(idx,pp.tx.length),0,removed);
+      save();renderTxList(pp);render();
+      $("#txDesc").textContent=txDescFor(pp);
+      toast(t("toast_undone"));
+    });
   });
   function doSaveTx(){
     const amt=digits($("#fAmount").value);
@@ -840,7 +863,7 @@
   const eb=$("#emailBtn");
   if(eb)eb.onclick=()=>{emailOn=!emailOn;try{localStorage.setItem(LS_EMAIL,emailOn?"1":"0");}catch(e){}toast(emailOn?t("email_on"):t("email_off"));refreshEmailBtn();};
   $("#fProfileName").addEventListener("input",()=>{state.profileName=$("#fProfileName").value.trim();$("#heroGreet").textContent=greeting();save();});
-  $("#logoutBtn").onclick=async()=>{await flushSave();await sb.auth.signOut();close("setScrim");};
+  $("#logoutBtn").onclick=async()=>{const uid=user&&user.id;await flushSave();await sb.auth.signOut();if(uid){try{localStorage.removeItem(cacheKey(uid));}catch(e){}}close("setScrim");};
   $("#wipeBtn").onclick=()=>{
     const b=$("#wipeBtn");
     if(b.dataset.sure){
