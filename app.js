@@ -33,6 +33,70 @@
     return g+(nm?", "+nm:"");
   }
 
+  // ---------- notifikasi (pop-up browser) ----------
+  const LS_NOTIF="tabunganku_notif";
+  let notifOn=(function(){try{return localStorage.getItem(LS_NOTIF)==="1";}catch(e){return false;}})();
+  const notifSupported=()=>("Notification" in window);
+  function pushNotif(title,body){
+    if(!notifOn||!notifSupported()||Notification.permission!=="granted")return;
+    try{new Notification(title,{body,tag:"tabunganku"});}catch(e){}
+  }
+  async function enableNotif(){
+    if(!notifSupported()){toast("Browser ini tidak mendukung notifikasi");return false;}
+    let perm=Notification.permission;
+    if(perm==="default"){try{perm=await Notification.requestPermission();}catch(e){}}
+    if(perm==="granted"){notifOn=true;try{localStorage.setItem(LS_NOTIF,"1");}catch(e){}return true;}
+    if(perm==="denied"){toast("Notifikasi diblokir — aktifkan lewat pengaturan browser");return false;}
+    return false;
+  }
+  function disableNotif(){notifOn=false;try{localStorage.setItem(LS_NOTIF,"0");}catch(e){}}
+
+  // ---------- email (EmailJS) — isi 3 kode di bawah setelah daftar di emailjs.com ----------
+  const EMAIL={publicKey:"",serviceId:"",templateId:""};
+  const emailConfigured=()=>!!(EMAIL.publicKey&&EMAIL.serviceId&&EMAIL.templateId);
+  let emailjsReady=null;
+  function loadEmailjs(){
+    if(emailjsReady)return emailjsReady;
+    emailjsReady=new Promise((res,rej)=>{
+      if(window.emailjs){res();return;}
+      const s=document.createElement("script");
+      s.src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js";
+      s.onload=()=>{try{window.emailjs.init({publicKey:EMAIL.publicKey});}catch(e){}res();};
+      s.onerror=rej;document.head.appendChild(s);
+    });
+    return emailjsReady;
+  }
+  async function sendMail(kind,v){
+    if(!emailConfigured()||!user||!user.email)return;
+    const subject=kind==="in"?("Kamu menabung "+v.amount)
+      :kind==="out"?("Penarikan "+v.amount)
+      :"🎉 Target tabungan tercapai!";
+    const message=kind==="in"?("Kamu menabung "+v.amount+" ke \""+v.pot+"\". Saldo sekarang "+v.balance+".")
+      :kind==="out"?("Kamu menarik "+v.amount+" dari \""+v.pot+"\". Saldo sekarang "+v.balance+".")
+      :("Selamat! Tabungan \""+v.pot+"\" sudah mencapai target "+v.target+". Saldo "+v.balance+".");
+    try{
+      await loadEmailjs();
+      await window.emailjs.send(EMAIL.serviceId,EMAIL.templateId,{
+        to_email:user.email,subject,message,
+        pot:v.pot,amount:v.amount,balance:v.balance||"",target:v.target||""
+      });
+    }catch(e){console.warn("email gagal",e);}
+  }
+
+  // satu transaksi → kabari lewat notifikasi + email
+  function onTx(p,type,amt,after,reached){
+    if(reached){
+      pushNotif("🎉 Target tercapai!","Tabungan \""+p.name+"\" sudah penuh ("+fmt(after)+"). Selamat!");
+      sendMail("goal",{pot:p.name,amount:fmt(amt),balance:fmt(after),target:fmt(p.target)});
+    }else if(type==="in"){
+      pushNotif("Berhasil menabung","+"+fmt(amt)+" ke \""+p.name+"\" · saldo "+fmt(after));
+      sendMail("in",{pot:p.name,amount:fmt(amt),balance:fmt(after)});
+    }else{
+      pushNotif("Penarikan dicatat","−"+fmt(amt)+" dari \""+p.name+"\" · saldo "+fmt(after));
+      sendMail("out",{pot:p.name,amount:fmt(amt),balance:fmt(after)});
+    }
+  }
+
   // ---------- data (cloud) ----------
   function cacheRead(){
     if(!user)return null;
@@ -206,8 +270,9 @@
     p.tx.push({id:genId(),type:"in",amount:amt,note:"",date,ts:Date.now()});
     const after=potBalance(p);
     save();render();
-    if(p.target>0&&before<p.target&&after>=p.target)celebrate(p.name);
-    else toast("Ditabung "+fmt(amt));
+    const reached=p.target>0&&before<p.target&&after>=p.target;
+    if(reached)celebrate(p.name);else toast("Ditabung "+fmt(amt));
+    onTx(p,"in",amt,after,reached);
   }
 
   // ---------- timestamps (untuk grafik) ----------
@@ -391,12 +456,26 @@
     save();render();renderTxList(p);
     $("#txDesc").textContent="Saldo sekarang "+fmt(after)+" di "+p.account;
     $("#fAmount").value="";$("#fNote").value="";
-    if(p.target>0&&before<p.target&&after>=p.target){close("txScrim");celebrate(p.name);}
+    const reached=p.target>0&&before<p.target&&after>=p.target;
+    if(reached){close("txScrim");celebrate(p.name);}
     else{toast(txType==="in"?"Berhasil ditabung":"Dicatat keluar");}
+    onTx(p,txType,amt,after,reached);
   };
 
   // ---------- settings ----------
-  $("#settingsBtn").onclick=()=>{$("#fEmail").value=user?user.email:"";$("#fProfileName").value=state.profileName||"";open("setScrim");};
+  $("#settingsBtn").onclick=()=>{$("#fEmail").value=user?user.email:"";$("#fProfileName").value=state.profileName||"";refreshNotifBtn();open("setScrim");};
+  function refreshNotifBtn(){
+    const b=$("#notifBtn");if(!b)return;
+    const on=notifSupported()&&Notification.permission==="granted"&&notifOn;
+    b.textContent=on?"Notifikasi aktif ✓ — ketuk untuk matikan":"Aktifkan notifikasi";
+    b.classList.toggle("btn-primary",on);b.classList.toggle("btn-ghost",!on);
+  }
+  $("#notifBtn").onclick=async()=>{
+    const on=notifSupported()&&Notification.permission==="granted"&&notifOn;
+    if(on){disableNotif();toast("Notifikasi dimatikan");}
+    else{const ok=await enableNotif();if(ok){pushNotif("Notifikasi aktif","Kamu akan dikabari saat menabung, menarik, & target tercapai.");}}
+    refreshNotifBtn();
+  };
   $("#fProfileName").addEventListener("input",()=>{state.profileName=$("#fProfileName").value.trim();$("#heroGreet").textContent=greeting();save();});
   $("#logoutBtn").onclick=async()=>{await sb.auth.signOut();close("setScrim");};
   $("#wipeBtn").onclick=()=>{
