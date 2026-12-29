@@ -353,7 +353,7 @@
     if(proses.length&&selesai.length)grid.appendChild(sectionHead("Masih diproses",proses.length));
     proses.forEach(p=>grid.appendChild(potCardEl(p)));
     if(selesai.length){
-      grid.appendChild(sectionHead("Sudah tercapai 🎉",selesai.length));
+      grid.appendChild(sectionHead("Sudah tercapai",selesai.length));
       selesai.forEach(p=>grid.appendChild(potCardEl(p)));
     }
   }

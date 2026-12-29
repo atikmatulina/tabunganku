@@ -91,10 +91,6 @@
   </div>
 
   <div class="grid" id="potGrid"></div>
-
-  <p class="note">
-    Nama e-wallet/bank hanya label untuk menandai lokasi uangmu — aplikasi ini belum tersambung langsung ke GoPay, OVO, Dana, ShopeePay, Mandiri, atau BCA, jadi jumlah tabungan dicatat manual. Data tabunganmu tersimpan privat di akunmu.
-  </p>
 </main>
 
 <!-- POT MODAL -->
@@ -153,19 +149,16 @@
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
     <h2 id="setTitle">Pengaturan</h2>
     <p class="desc">Akun & data kamu.</p>
-    <label class="fld"><span class="lab">Nama panggilan (buat sapaan)</span>
+    <label class="fld"><span class="lab">Nama panggilan</span>
       <input id="fProfileName" placeholder="Masukkan nama Anda" maxlength="20"></label>
     <label class="fld"><span class="lab">Email akun</span>
       <input id="fEmail" type="email" readonly></label>
     <div class="fld"><span class="lab">Notifikasi pop-up</span>
       <button type="button" class="btn btn-ghost" id="notifBtn" style="width:100%;justify-content:center">Aktifkan notifikasi</button>
-      <p class="note" style="margin-top:6px">Pop-up muncul di perangkat ini saat kamu mencatat menabung, menarik uang, atau target tercapai. Di HP, tambahkan ke Layar Utama agar lebih andal.</p>
     </div>
     <div class="fld"><span class="lab">Email transaksi</span>
       <button type="button" class="btn btn-ghost" id="emailBtn" style="width:100%;justify-content:center">Aktifkan email transaksi</button>
-      <p class="note" style="margin-top:6px">Kirim email ke akunmu tiap menabung atau menarik. Beberapa transaksi beruntun digabung jadi satu email.</p>
     </div>
-    <p class="note" style="margin-top:0">Data tabunganmu tersimpan di cloud dan hanya bisa diakses dengan akun ini — aman dan sinkron di semua perangkat.</p>
     <div class="sheet-actions">
       <button class="btn btn-danger btn-sm" id="wipeBtn">Hapus semua data</button>
       <button class="btn btn-ghost" id="logoutBtn">Keluar</button>
