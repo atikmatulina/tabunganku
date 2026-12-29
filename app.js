@@ -197,15 +197,15 @@
     authMode=m;
     const login=m==="login";
     $$("#authSeg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode===m));
-    $("#authSub").textContent=login?"Sudah punya akun? Masuk di sini.":"Pertama kali ke sini? Buat akun baru — gratis.";
+    $("#authSub").textContent=login?"Masuk ke akun Anda untuk melanjutkan.":"Buat akun baru untuk mulai menabung.";
     $("#authSubmit").textContent=login?"Masuk":"Daftar akun baru";
     const pass=$("#authPass");
     pass.setAttribute("autocomplete",login?"current-password":"new-password");
-    pass.placeholder=login?"Password akunmu":"Buat password baru (min. 6 karakter)";
+    pass.placeholder=login?"Masukkan kata sandi":"Buat kata sandi (minimal 6 karakter)";
     const hint=$("#authHint");
     if(hint){
       hint.hidden=login;
-      if(!login)hint.textContent="Setelah daftar, kami kirim email konfirmasi. Buka email itu dulu, lalu kembali ke sini untuk Masuk.";
+      if(!login)hint.textContent="Setelah mendaftar, kami akan mengirim email konfirmasi. Silakan buka email tersebut, lalu masuk kembali.";
     }
     const fp=$("#forgotRow");if(fp)fp.style.display=login?"block":"none";
     authMsg("");
@@ -220,20 +220,20 @@
     e.preventDefault();
     const email=$("#authEmail").value.trim();
     const pass=$("#authPass").value;
-    if(!email||!pass){authMsg("Isi email dan password dulu.");return;}
-    if(pass.length<6){authMsg("Password minimal 6 karakter.");return;}
+    if(!email||!pass){authMsg("Mohon isi email dan kata sandi.");return;}
+    if(pass.length<6){authMsg("Kata sandi minimal 6 karakter.");return;}
     const btn=$("#authSubmit");btn.disabled=true;btn.textContent="Mohon tunggu...";
     try{
       if(authMode==="signup"){
         const {data,error}=await sb.auth.signUp({email,password:pass});
         if(error){authMsg(terjemahError(error.message));}
-        else if(!data.session){setAuthMode("login");authMsg("Akun dibuat! Cek email untuk konfirmasi, lalu Masuk.",true);}
+        else if(!data.session){setAuthMode("login");authMsg("Akun berhasil dibuat. Silakan periksa email Anda untuk konfirmasi, lalu masuk.",true);}
         // kalau sesi langsung ada, onAuthStateChange yang menangani
       }else{
         const {error}=await sb.auth.signInWithPassword({email,password:pass});
         if(error){authMsg(terjemahError(error.message));}
       }
-    }catch(err){authMsg("Terjadi kesalahan. Coba lagi.");}
+    }catch(err){authMsg("Terjadi kesalahan. Silakan coba lagi.");}
     btn.disabled=false;btn.textContent=(authMode==="login"?"Masuk":"Daftar akun baru");
   });
   // Lihat/sembunyikan password
@@ -560,10 +560,11 @@
     txPotId=id;txType=(mode==="out")?"out":"in";
     const p=state.pots.find(x=>x.id===id);
     $("#txTitle").textContent=p.name;
-    $("#txDesc").textContent="Saldo sekarang "+fmt(potBalance(p))+" di "+p.account;
+    const lockOut=(mode==="out");
+    $("#txDesc").textContent=lockOut?("Saldo "+fmt(potBalance(p))+" — tabungan sudah tercapai, jadi hanya bisa diambil."):("Saldo sekarang "+fmt(potBalance(p))+" di "+p.account);
     $("#fAmount").value="";$("#fNote").value="";
     fieldErr("#fAmount","");
-    $$("#txSeg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.type===txType));
+    $$("#txSeg button").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.type===txType);b.style.display=(lockOut&&b.dataset.type==="in")?"none":"";});
     renderTxList(p);
     open("txScrim");
     setTimeout(()=>$("#fAmount").focus(),120);
