@@ -82,7 +82,10 @@ button{font-family:inherit;cursor:pointer}
 
 /* top bar */
 .topbar{display:flex;align-items:center;gap:12px;margin-bottom:18px}
-.mark{width:42px;height:42px;border-radius:13px;background:var(--grad);color:#fff;display:grid;place-items:center;font-family:"Sora";font-weight:700;font-size:20px;flex:none;box-shadow:var(--shadow-accent)}
+.mark{width:42px;height:42px;border-radius:50%;background:var(--grad);color:#fff;display:grid;place-items:center;flex:none;box-shadow:var(--shadow-accent)}
+.mark svg{width:56%;height:56%}
+.icon-btn.js-lang{font-weight:800;font-size:.76rem;letter-spacing:.03em}
+.auth-lang{position:absolute;top:0;right:0}
 .brand{display:flex;flex-direction:column;min-width:0}
 .brand h1{font-size:1.2rem}
 .brand .email{font-size:.76rem;color:var(--muted);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -227,7 +230,7 @@ textarea{resize:vertical;min-height:70px;line-height:1.4}
 .auth{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px;padding-bottom:calc(24px + env(safe-area-inset-bottom,0))}
 .auth::before{content:"";position:fixed;top:-140px;right:-120px;width:360px;height:360px;border-radius:50%;background:var(--grad);opacity:.16;filter:blur(30px);pointer-events:none}
 .auth-card{width:100%;max-width:380px;display:flex;flex-direction:column;align-items:center;text-align:center;position:relative}
-.mark-lg{width:62px;height:62px;border-radius:18px;font-size:30px;margin-bottom:16px}
+.mark-lg{width:62px;height:62px;border-radius:50%;margin-bottom:16px}
 .auth-card h1{font-size:1.55rem;margin-bottom:4px}
 .auth-sub{color:var(--muted);font-weight:500;font-size:.9rem;margin:0 0 22px;min-height:1.3em}
 .auth-card .seg{width:100%;margin-bottom:18px}
