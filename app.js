@@ -349,7 +349,7 @@
     try{
       await loadEmailjs();
       await window.emailjs.send(EMAIL.serviceId,EMAIL.templateId,{
-        to_email:user.email,subject,message,
+        to_email:user.email,subject,message,from_name:"Tabunganku",
         pot:v.pot,amount:v.amount,balance:v.balance||"",target:v.target||""
       });
     }catch(e){console.warn("email gagal",e);}
