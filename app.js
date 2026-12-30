@@ -32,7 +32,7 @@
       auth_hint_recovery:"Minimal 6 karakter",
       auth_pass_changed:"Kata sandi berhasil diganti",
       auth_pass_changed_login:"Kata sandi diganti. Silakan masuk.",
-      auth_foot:"Data Anda bersifat privat dan hanya dapat diakses melalui akun ini.",
+      auth_foot:"Data kamu bersifat privat dan hanya bisa diakses lewat akun ini.",
       theme_toggle:"Ganti tema", settings:"Pengaturan",
       total_all:"Total semua tabungan",
       stat_pots:"celengan", stat_target:"total target", stat_achieved:"tercapai",
@@ -46,7 +46,7 @@
       tx_in:"Nabung", tx_out:"Ambil",
       lbl_amount:"Jumlah (Rp)", lbl_note:"Catatan (opsional)", ph_note:"cth. gaji bulan ini",
       settings_desc:"Akun & data kamu.",
-      lbl_nickname:"Nama panggilan", ph_nickname:"Masukkan nama Anda",
+      lbl_nickname:"Nama panggilan", ph_nickname:"Masukkan namamu",
       lbl_email_acc:"Email akun", lbl_notif:"Notifikasi pop-up", lbl_email_tx:"Email transaksi",
       logout:"Keluar", cel_title:"Target tercapai!",
       tx_title_default:"Catat uang", pot_title_new:"Tabungan baru",
@@ -63,7 +63,7 @@
       from_target:x=>"dari "+x, no_target:"tanpa target", done_tag:"Tercapai",
       q50:"+50rb", q100:"+100rb", q200:"+200rb",
       act_record:"+ Catat", act_edit:"Edit", act_manage:"Kelola",
-      sec_progress:"Masih diproses", sec_done:"Sudah tercapai",
+      sec_progress:"Belum tercapai", sec_done:"Sudah tercapai",
       dl_over:(date,remain)=>"Lewat target "+date+" · kurang "+remain,
       dl_week:(date,per)=>"Sampai "+date+" · nabung <b>"+per+"</b>/minggu",
       withdraw_money:"Ambil uang", del_pot:"Hapus tabungan ini",
@@ -93,7 +93,7 @@
       offline:"Offline — perubahan disimpan sementara di perangkat ini",
       load_fail:"Gagal memuat data — mencoba lagi",
       save_fail:"Gagal menyimpan ke cloud — mencoba lagi",
-      auth_sub_login:"Masuk ke akun Anda untuk melanjutkan.",
+      auth_sub_login:"Masuk ke akunmu untuk melanjutkan.",
       auth_sub_signup:"Buat akun baru untuk mulai menabung.",
       auth_submit_login:"Masuk", auth_submit_signup:"Buat akun",
       ph_email:"Masukkan email",
@@ -102,14 +102,14 @@
       auth_please_fill:"Mohon isi email dan kata sandi.",
       auth_pass_min:"Kata sandi minimal 6 karakter.",
       auth_wait:"Mohon tunggu...",
-      auth_created:"Akun berhasil dibuat. Silakan periksa email Anda untuk konfirmasi, lalu masuk.",
+      auth_created:"Akun berhasil dibuat. Silakan periksa emailmu untuk konfirmasi, lalu masuk.",
       auth_error:"Terjadi kesalahan. Silakan coba lagi.",
       auth_fill_email_first:"Isi email dulu, lalu klik 'Lupa kata sandi'.",
-      auth_reset_sent:"Link atur ulang kata sandi sudah dikirim ke email Anda.",
+      auth_reset_sent:"Link atur ulang kata sandi sudah dikirim ke emailmu.",
       auth_reset_fail:"Gagal mengirim link. Silakan coba lagi.",
       err_invalid_login:"Email atau kata sandi salah.",
       err_already:"Email sudah terdaftar. Coba Masuk.",
-      err_confirm:"Email belum dikonfirmasi. Periksa kotak masuk Anda.",
+      err_confirm:"Email belum dikonfirmasi. Periksa kotak masukmu.",
       err_rate:"Terlalu sering. Tunggu sebentar lalu coba lagi.",
       err_pass:"Kata sandi tidak sesuai (minimal 6 karakter).",
       err_generic:m=>"Gagal: "+m,
@@ -300,7 +300,7 @@
   let notifOn=(function(){try{return localStorage.getItem(LS_NOTIF)==="1";}catch(e){return false;}})();
   const notifSupported=()=>("Notification" in window);
   function pushNotif(title,body){
-    if(!notifOn||!notifSupported()||Notification.permission!=="granted")return;
+    if(!notifSupported()||Notification.permission!=="granted")return;
     var opts={body:body,tag:"tabunganku",icon:"icon-192.png",badge:"icon-192.png"};
     if("serviceWorker" in navigator){
       navigator.serviceWorker.ready.then(function(reg){reg.showNotification(title,opts);})
@@ -309,15 +309,12 @@
       try{new Notification(title,opts);}catch(e){}
     }
   }
-  async function enableNotif(){
-    if(!notifSupported()){toast(t("notif_unsupported"));return false;}
-    let perm=Notification.permission;
-    if(perm==="default"){try{perm=await Notification.requestPermission();}catch(e){}}
-    if(perm==="granted"){notifOn=true;try{localStorage.setItem(LS_NOTIF,"1");}catch(e){}return true;}
-    if(perm==="denied"){toast(t("notif_blocked"));return false;}
-    return false;
+  // Minta izin notifikasi sekali, saat ada klik asli (syarat browser). Kalau diizinkan, pop-up jalan otomatis.
+  function maybeAskNotif(){
+    if(notifSupported()&&Notification.permission==="default"){
+      try{Notification.requestPermission().catch(function(){});}catch(e){}
+    }
   }
-  function disableNotif(){notifOn=false;try{localStorage.setItem(LS_NOTIF,"0");}catch(e){}}
   if("serviceWorker" in navigator){try{navigator.serviceWorker.register("sw.js").catch(function(){});}catch(e){}}
 
   // ---------- email (EmailJS) ----------
@@ -687,9 +684,12 @@
     if(evs.length<2){card.hidden=true;box.innerHTML="";return;}
     card.hidden=false;
     let cum=0;const pts=evs.map(e=>({ts:e.ts,v:(cum+=e.d)}));
-    const W=320,H=130,pL=6,pR=6,pT=12,pB=22,base=(H-pB).toFixed(1);
+    // Lebar mengikuti kontainer biar grafik terisi penuh (tak ada ruang kosong di laptop/HP)
+    const H=182,W=Math.max(280,Math.round(box.clientWidth||340));
+    const pL=10,pR=12,pT=26,pB=24,base=(H-pB).toFixed(1);
     const minT=pts[0].ts,maxT=pts[pts.length-1].ts;
     const maxV=Math.max.apply(null,pts.map(p=>p.v).concat(1));
+    const curV=pts[pts.length-1].v;
     const X=t=>pL+(maxT===minT?0.5:(t-minT)/(maxT-minT))*(W-pL-pR);
     const Y=v=>pT+(1-(maxV?Math.max(0,v)/maxV:0))*(H-pT-pB);
     const line="M"+X(pts[0].ts).toFixed(1)+" "+Y(pts[0].v).toFixed(1)
@@ -698,14 +698,20 @@
       +pts.map(p=>" L"+X(p.ts).toFixed(1)+" "+Y(p.v).toFixed(1)).join("")
       +" L"+X(maxT).toFixed(1)+" "+base+" Z";
     const fmtD=ts=>new Date(ts).toLocaleDateString(dloc(),{day:"numeric",month:"short"});
-    box.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="xMidYMid meet" role="img" aria-label="'+esc(t("chart_title"))+'">'
+    const topY=pT,dotX=X(maxT).toFixed(1),dotY=Y(curV).toFixed(1);
+    box.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" role="img" aria-label="'+esc(t("chart_title"))+'">'
+      +'<line class="chart-grid" x1="'+pL+'" y1="'+topY+'" x2="'+(W-pR)+'" y2="'+topY+'"/>'
+      +'<line class="chart-grid" x1="'+pL+'" y1="'+base+'" x2="'+(W-pR)+'" y2="'+base+'"/>'
       +'<path class="chart-area" d="'+area+'"/>'
-      +'<path class="chart-line" d="'+line+'"/>'
-      +'<circle class="chart-dot" r="3.4" cx="'+X(maxT).toFixed(1)+'" cy="'+Y(pts[pts.length-1].v).toFixed(1)+'"/>'
-      +'<text class="chart-lbl" x="'+pL+'" y="'+(H-6)+'">'+fmtD(minT)+'</text>'
-      +'<text class="chart-lbl" x="'+(W-pR)+'" y="'+(H-6)+'" text-anchor="end">'+fmtD(maxT)+'</text>'
+      +'<path class="chart-line" vector-effect="non-scaling-stroke" d="'+line+'"/>'
+      +'<circle class="chart-dot" r="3.6" cx="'+dotX+'" cy="'+dotY+'"/>'
+      +'<text class="chart-lbl" x="'+pL+'" y="'+(topY-9)+'">'+esc(fmt(maxV))+'</text>'
+      +'<text class="chart-val" x="'+(W-pR)+'" y="'+Math.max(14,(+dotY-10)).toFixed(0)+'" text-anchor="end">'+esc(fmt(curV))+'</text>'
+      +'<text class="chart-lbl" x="'+pL+'" y="'+(H-7)+'">'+fmtD(minT)+'</text>'
+      +'<text class="chart-lbl" x="'+(W-pR)+'" y="'+(H-7)+'" text-anchor="end">'+fmtD(maxT)+'</text>'
       +'</svg>';
   }
+  let chartRT;addEventListener("resize",()=>{clearTimeout(chartRT);chartRT=setTimeout(()=>{if(user&&!$("#app").hidden)renderChart();},200);});
 
   // ---------- animasi target tercapai ----------
   let celT;
@@ -883,6 +889,7 @@
     if(!amt){fieldErr("#fAmount",t("err_amount"));return;}
     const p=state.pots.find(x=>x.id===txPotId);
     if(txType==="out"&&amt>potBalance(p)){fieldErr("#fAmount",tf("err_over",fmt(potBalance(p))));return;}
+    maybeAskNotif();
     const before=potBalance(p);
     const d=new Date();
     const date=d.toLocaleDateString(dloc(),{day:"numeric",month:"short",year:"numeric"})+" "+d.toLocaleTimeString(dloc(),{hour:"2-digit",minute:"2-digit"});
