@@ -237,7 +237,6 @@
     $$(".js-lang").forEach(b=>{b.textContent=(lang==="id"?"EN":"ID");b.setAttribute("aria-label",lang==="id"?"Switch to English":"Ganti ke Bahasa Indonesia");});
     const tp=$("#togglePw");if(tp){const inp=$("#authPass");tp.textContent=(inp&&inp.type!=="password")?t("hide"):t("show");}
     setAuthMode(authMode);
-    refreshNotifBtn();refreshEmailBtn();
     const wb=$("#wipeBtn");if(wb&&!wb.dataset.sure)wb.textContent=t("wipe_btn");
     if(user)render();
   }
@@ -901,26 +900,8 @@
   ["#fAmount","#fNote"].forEach(sel=>$(sel).addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();doSaveTx();}}));
 
   // ---------- settings ----------
-  $("#settingsBtn").onclick=()=>{$("#fEmail").value=user?user.email:"";$("#fProfileName").value=state.profileName||"";refreshNotifBtn();refreshEmailBtn();open("setScrim");};
-  function refreshNotifBtn(){
-    const b=$("#notifBtn");if(!b)return;
-    const on=notifSupported()&&Notification.permission==="granted"&&notifOn;
-    b.textContent=on?t("notif_btn_on"):t("notif_btn_off");
-    b.classList.toggle("btn-primary",on);b.classList.toggle("btn-ghost",!on);
-  }
-  $("#notifBtn").onclick=async()=>{
-    const on=notifSupported()&&Notification.permission==="granted"&&notifOn;
-    if(on){disableNotif();toast(t("notif_off"));}
-    else{const ok=await enableNotif();if(ok){pushNotif(t("notif_on_title"),t("notif_on_body"));}}
-    refreshNotifBtn();
-  };
-  function refreshEmailBtn(){
-    const b=$("#emailBtn");if(!b)return;
-    b.textContent=emailOn?t("email_btn_on"):t("email_btn_off");
-    b.classList.toggle("btn-primary",emailOn);b.classList.toggle("btn-ghost",!emailOn);
-  }
-  const eb=$("#emailBtn");
-  if(eb)eb.onclick=()=>{emailOn=!emailOn;try{localStorage.setItem(LS_EMAIL,emailOn?"1":"0");}catch(e){}toast(emailOn?t("email_on"):t("email_off"));refreshEmailBtn();};
+  $("#settingsBtn").onclick=()=>{$("#fEmail").value=user?user.email:"";$("#fProfileName").value=state.profileName||"";open("setScrim");};
+  // Notifikasi pop-up & email transaksi jalan di belakang layar (tanpa tombol di UI).
   $("#fProfileName").addEventListener("input",()=>{state.profileName=$("#fProfileName").value.trim();$("#heroGreet").textContent=greeting();save();});
   $("#logoutBtn").onclick=async()=>{const uid=user&&user.id;await flushSave();await sb.auth.signOut();if(uid){try{localStorage.removeItem(cacheKey(uid));}catch(e){}}close("setScrim");};
   $("#wipeBtn").onclick=()=>{
