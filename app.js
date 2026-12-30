@@ -27,6 +27,11 @@
       login_tab:"Masuk", signup_tab:"Daftar",
       lbl_email:"Email", lbl_password:"Kata sandi", show:"Lihat", hide:"Sembunyikan",
       forgot:"Lupa kata sandi?",
+      auth_sub_recovery:"Buat kata sandi baru untuk akunmu.",
+      auth_submit_recovery:"Simpan kata sandi baru",
+      auth_hint_recovery:"Minimal 6 karakter",
+      auth_pass_changed:"Kata sandi berhasil diganti",
+      auth_pass_changed_login:"Kata sandi diganti. Silakan masuk.",
       auth_foot:"Data Anda bersifat privat dan hanya dapat diakses melalui akun ini.",
       theme_toggle:"Ganti tema", settings:"Pengaturan",
       total_all:"Total semua tabungan",
@@ -123,6 +128,11 @@
       login_tab:"Sign in", signup_tab:"Sign up",
       lbl_email:"Email", lbl_password:"Password", show:"Show", hide:"Hide",
       forgot:"Forgot password?",
+      auth_sub_recovery:"Create a new password for your account.",
+      auth_submit_recovery:"Save new password",
+      auth_hint_recovery:"At least 6 characters",
+      auth_pass_changed:"Password changed",
+      auth_pass_changed_login:"Password changed. Please sign in.",
       auth_foot:"Your data is private and only accessible from this account.",
       theme_toggle:"Toggle theme", settings:"Settings",
       total_all:"Total savings",
@@ -433,21 +443,25 @@
 
   // ---------- auth UI ----------
   let authMode="login";
+  let recovering=false; // true saat buka tautan "lupa kata sandi" (atur sandi baru)
   function showAuth(){$("#app").hidden=true;$("#auth").hidden=false;}
   function showApp(){$("#auth").hidden=true;$("#app").hidden=false;}
   function setAuthMode(m){
     authMode=m;
     const login=m==="login";
+    const recovery=m==="recovery";
+    const seg=$("#authSeg");if(seg)seg.style.display=recovery?"none":"";
     $$("#authSeg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode===m));
-    $("#authSub").textContent=login?t("auth_sub_login"):t("auth_sub_signup");
-    $("#authSubmit").textContent=login?t("auth_submit_login"):t("auth_submit_signup");
+    $("#authSub").textContent=recovery?t("auth_sub_recovery"):login?t("auth_sub_login"):t("auth_sub_signup");
+    $("#authSubmit").textContent=recovery?t("auth_submit_recovery"):login?t("auth_submit_login"):t("auth_submit_signup");
+    const emailFld=$("#authEmail").closest(".fld");if(emailFld)emailFld.style.display=recovery?"none":"";
     const pass=$("#authPass");
     pass.setAttribute("autocomplete",login?"current-password":"new-password");
-    pass.placeholder=login?t("ph_pass_login"):t("ph_pass_signup");
+    pass.placeholder=recovery?t("ph_pass_signup"):login?t("ph_pass_login"):t("ph_pass_signup");
     const hint=$("#authHint");
     if(hint){
-      hint.hidden=login;
-      if(!login)hint.textContent=t("auth_hint");
+      if(recovery){hint.hidden=false;hint.textContent=t("auth_hint_recovery");}
+      else{hint.hidden=login;if(!login)hint.textContent=t("auth_hint");}
     }
     const fp=$("#forgotRow");if(fp)fp.style.display=login?"block":"none";
     authMsg("");
@@ -460,6 +474,22 @@
   $$("#authSeg button").forEach(b=>b.onclick=()=>setAuthMode(b.dataset.mode));
   $("#authForm").addEventListener("submit",async e=>{
     e.preventDefault();
+    if(authMode==="recovery"){
+      const np=$("#authPass").value;
+      if(np.length<6){authMsg(t("auth_pass_min"));return;}
+      const rb=$("#authSubmit");rb.disabled=true;rb.textContent=t("auth_wait");
+      try{
+        const {error}=await sb.auth.updateUser({password:np});
+        if(error){authMsg(terjemahError(error.message));}
+        else{
+          recovering=false;$("#authPass").value="";
+          if(user){toast(t("auth_pass_changed"));showApp();loadData();}
+          else{setAuthMode("login");authMsg(t("auth_pass_changed_login"),true);}
+        }
+      }catch(err){authMsg(t("auth_error"));}
+      rb.disabled=false;rb.textContent=t("auth_submit_recovery");
+      return;
+    }
     const email=$("#authEmail").value.trim();
     const pass=$("#authPass").value;
     if(!email||!pass){authMsg(t("auth_please_fill"));return;}
@@ -937,14 +967,19 @@
 
   // ---------- auth boot ----------
   sb.auth.onAuthStateChange((event,session)=>{
+    if(event==="PASSWORD_RECOVERY"){
+      user=session?session.user:null;recovering=true;
+      showAuth();setAuthMode("recovery");return;
+    }
+    if(event==="USER_UPDATED"){user=session?session.user:null;return;}
     user=session?session.user:null;
     cloudLoaded=false;dirty=false;
-    if(user){showApp();loadData();}
-    else{state=emptyState();$$(".scrim.open").forEach(s=>s.classList.remove("open"));showAuth();$("#authPass").value="";}
+    if(user){if(recovering)return;showApp();loadData();}
+    else{recovering=false;state=emptyState();$$(".scrim.open").forEach(s=>s.classList.remove("open"));setAuthMode("login");showAuth();$("#authPass").value="";}
   });
   (async()=>{
     const {data}=await sb.auth.getSession();
     user=data.session?data.session.user:null;
-    if(user){showApp();loadData();}else{showAuth();}
+    if(user){if(recovering)return;showApp();loadData();}else{showAuth();}
   })();
 })();
