@@ -71,6 +71,7 @@
       withdraw_money:"Ambil uang", del_pot:"Hapus tabungan ini",
       del_confirm:"Yakin hapus tabungan ini beserta semua catatannya? Tidak bisa dibatalkan.",
       del_yes:"Ya, hapus", pot_deleted:"Tabungan dihapus",
+      pot_closed:n=>"Target \""+n+"\" tercapai — uang diambil, tabungan ditutup 🎉",
       err_name:"Isi dulu nabung buat apa",
       err_date_past:"Tanggal target sudah lewat — pilih hari ini atau nanti",
       toast_saved:"Tersimpan", toast_pot_added:"Tabungan ditambahkan",
@@ -173,6 +174,7 @@
       withdraw_money:"Withdraw", del_pot:"Delete this savings",
       del_confirm:"Delete this savings and all its records? This can't be undone.",
       del_yes:"Yes, delete", pot_deleted:"Savings deleted",
+      pot_closed:n=>"Goal \""+n+"\" reached — money withdrawn, savings closed 🎉",
       err_name:"Enter what you're saving for",
       err_date_past:"Target date has passed — pick today or later",
       toast_saved:"Saved", toast_pot_added:"Savings added",
@@ -848,7 +850,7 @@
     txType=(mode==="out"||lockOut)?"out":"in";
     $("#txTitle").textContent=p.name;
     $("#txDesc").textContent=lockOut?tf("tx_desc_done",fmt(potBalance(p))):tf("tx_desc",fmt(potBalance(p)),p.account);
-    $("#fAmount").value="";$("#fNote").value="";
+    $("#fAmount").value=lockOut?potBalance(p).toLocaleString(dloc()):"";$("#fNote").value="";
     fieldErr("#fAmount","");
     $$("#txSeg button").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.type===txType);b.style.display=(lockOut&&b.dataset.type==="in")?"none":"";});
     renderTxList(p);
@@ -895,13 +897,28 @@
     if(txType==="out"&&amt>potBalance(p)){fieldErr("#fAmount",tf("err_over",fmt(potBalance(p))));return;}
     maybeAskNotif();
     const before=potBalance(p);
+    const wasDone=p.target>0&&before>=p.target; // tabungan sudah tercapai sebelum diambil?
     const d=new Date();
     const date=d.toLocaleDateString(dloc(),{day:"numeric",month:"short",year:"numeric"})+" "+d.toLocaleTimeString(dloc(),{hour:"2-digit",minute:"2-digit"});
     p.tx.push({id:genId(),type:txType,amount:amt,note:$("#fNote").value.trim(),date,ts:Date.now()});
     const after=potBalance(p);
-    save();render();renderTxList(p);
-    $("#txDesc").textContent=tf("tx_desc",fmt(after),p.account);
     $("#fAmount").value="";$("#fNote").value="";
+    // Sudah tercapai lalu uang diambil sampai habis -> tutup (hapus) tabungan, jangan balik ke "Belum tercapai"
+    if(txType==="out"&&wasDone&&after<=0){
+      const idx=state.pots.findIndex(x=>x.id===p.id);
+      state.deleted.pots[p.id]=Date.now();
+      state.pots=state.pots.filter(x=>x.id!==p.id);
+      save();render();close("txScrim");
+      onTx(p,"out",amt,after,false);
+      toast(tf("pot_closed",p.name),t("undo"),()=>{
+        delete state.deleted.pots[p.id];
+        state.pots.splice(Math.min(idx,state.pots.length),0,p);
+        save();render();toast(t("toast_undone"));
+      });
+      return;
+    }
+    save();render();renderTxList(p);
+    $("#txDesc").textContent=txDescFor(p);
     const reached=p.target>0&&before<p.target&&after>=p.target;
     if(reached){close("txScrim");celebrate(p.name);}
     else{toast(txType==="in"?t("toast_in"):t("toast_out"));}
