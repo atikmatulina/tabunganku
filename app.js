@@ -4,6 +4,8 @@
   const SB_URL = "https://jjjqgdgxhgenbkyzapow.supabase.co";
   const SB_KEY = "sb_publishable_ZiP48LgXwu-qWhPKuLFOfg_K8Bt6t78";
   const sb = window.supabase.createClient(SB_URL, SB_KEY);
+  // Tangkap info tautan email SEBELUM Supabase membersihkan alamat (untuk pesan ramah bila kedaluwarsa)
+  const emailLinkError = /[#&](error|error_code|error_description)=/.test(location.hash||"");
 
   const LS_THEME = "tabunganku_theme";
   const LS_LANG = "tabunganku_lang";
@@ -107,6 +109,7 @@
       auth_fill_email_first:"Isi email dulu, lalu klik 'Lupa kata sandi'.",
       auth_reset_sent:"Link atur ulang kata sandi sudah dikirim ke emailmu.",
       auth_reset_fail:"Gagal mengirim link. Silakan coba lagi.",
+      auth_link_error:"Tautan email sudah tidak berlaku (mungkin kedaluwarsa). Silakan masuk, atau minta tautan baru.",
       err_invalid_login:"Email atau kata sandi salah.",
       err_already:"Email sudah terdaftar. Coba Masuk.",
       err_confirm:"Email belum dikonfirmasi. Periksa kotak masukmu.",
@@ -208,6 +211,7 @@
       auth_fill_email_first:"Enter your email first, then click 'Forgot password'.",
       auth_reset_sent:"A password reset link has been sent to your email.",
       auth_reset_fail:"Failed to send the link. Please try again.",
+      auth_link_error:"This email link is no longer valid (it may have expired). Please sign in, or request a new one.",
       err_invalid_login:"Incorrect email or password.",
       err_already:"Email already registered. Try signing in.",
       err_confirm:"Email not confirmed yet. Check your inbox.",
@@ -493,7 +497,7 @@
     const btn=$("#authSubmit");btn.disabled=true;btn.textContent=t("auth_wait");
     try{
       if(authMode==="signup"){
-        const {data,error}=await sb.auth.signUp({email,password:pass});
+        const {data,error}=await sb.auth.signUp({email,password:pass,options:{emailRedirectTo:location.origin+location.pathname}});
         if(error){authMsg(terjemahError(error.message));}
         else if(!data.session){setAuthMode("login");authMsg(t("auth_created"),true);}
         // kalau sesi langsung ada, onAuthStateChange yang menangani
@@ -968,6 +972,10 @@
   (async()=>{
     const {data}=await sb.auth.getSession();
     user=data.session?data.session.user:null;
-    if(user){if(recovering)return;showApp();loadData();}else{showAuth();}
+    if(user){if(recovering)return;showApp();loadData();}
+    else{
+      showAuth();
+      if(emailLinkError&&!recovering){setAuthMode("login");authMsg(t("auth_link_error"));try{history.replaceState(null,"",location.pathname+location.search);}catch(e){}}
+    }
   })();
 })();
