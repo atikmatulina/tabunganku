@@ -95,7 +95,7 @@
       save_fail:"Gagal menyimpan ke cloud — mencoba lagi",
       auth_sub_login:"Masuk ke akun Anda untuk melanjutkan.",
       auth_sub_signup:"Buat akun baru untuk mulai menabung.",
-      auth_submit_login:"Masuk", auth_submit_signup:"Daftar akun baru",
+      auth_submit_login:"Masuk", auth_submit_signup:"Buat akun",
       ph_email:"Masukkan email",
       ph_pass_login:"Masukkan kata sandi", ph_pass_signup:"Buat kata sandi (minimal 6 karakter)",
       auth_hint:"Setelah mendaftar, kami akan mengirim email konfirmasi. Silakan buka email tersebut, lalu masuk kembali.",
