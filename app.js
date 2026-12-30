@@ -10,11 +10,12 @@
   const cacheKey = uid => "tabunganku_cache_" + uid;
 
   // ---------- state ----------
-  let state = { pots: [], profileName: "", updatedAt: 0 };
+  let state = { pots: [], profileName: "", updatedAt: 0, deleted:{pots:{},tx:{}} };
   let user = null;
   let saveTimer = null;
   let cloudLoaded = false;   // true hanya setelah berhasil ambil data cloud
   let retryTimer = null;
+  let dirty = false;         // ada perubahan lokal yang belum tersimpan ke cloud
 
   const $=s=>document.querySelector(s);
   const $$=s=>document.querySelectorAll(s);
@@ -252,10 +253,37 @@
     const nm=(state.profileName||"").trim();
     return t("greet_"+key)+(nm?", "+nm:"");
   }
+  function emptyState(){return {pots:[],profileName:"",updatedAt:0,deleted:{pots:{},tx:{}}};}
   function normalize(o){
     o=o||{};
-    return {pots:(o.pots||[]).map(p=>Object.assign({tx:[]},p,{tx:(p.tx||[])})),
-            profileName:o.profileName||"", updatedAt:o.updatedAt||0};
+    const del=(o.deleted&&typeof o.deleted==="object")?o.deleted:{};
+    return {
+      pots:(o.pots||[]).map(p=>Object.assign({tx:[]},p,{tx:(p.tx||[]).slice()})),
+      profileName:o.profileName||"",
+      updatedAt:o.updatedAt||0,
+      deleted:{pots:Object.assign({},del.pots||{}),tx:Object.assign({},del.tx||{})}
+    };
+  }
+  // Gabungkan dua versi data TANPA menghilangkan apa pun: satukan celengan (per id)
+  // & transaksi (per id). Penghapusan dicatat sebagai "tombstone" agar tak muncul lagi.
+  function mergeStates(a,b){
+    a=normalize(a);b=normalize(b);
+    const delPots=Object.assign({},a.deleted.pots,b.deleted.pots);
+    const delTx=Object.assign({},a.deleted.tx,b.deleted.tx);
+    const bNewer=(b.updatedAt||0)>=(a.updatedAt||0);
+    const meta=bNewer?b:a, other=bNewer?a:b;
+    const otherById={};other.pots.forEach(p=>{otherById[p.id]=p;});
+    const out=[],seen={};
+    function mergePot(primary,secondary){
+      const seenTx={},list=[];
+      const add=x=>{if(x&&x.id&&!seenTx[x.id]&&!delTx[x.id]){seenTx[x.id]=1;list.push(x);}};
+      (primary.tx||[]).forEach(add);if(secondary)(secondary.tx||[]).forEach(add);
+      list.sort((x,y)=>(x.ts||0)-(y.ts||0));
+      return Object.assign({},primary,{tx:list});
+    }
+    meta.pots.forEach(p=>{if(delPots[p.id]||seen[p.id])return;out.push(mergePot(p,otherById[p.id]));seen[p.id]=1;});
+    other.pots.forEach(p=>{if(delPots[p.id]||seen[p.id])return;out.push(mergePot(p,null));seen[p.id]=1;});
+    return {pots:out,profileName:meta.profileName||other.profileName||"",updatedAt:Math.max(a.updatedAt||0,b.updatedAt||0),deleted:{pots:delPots,tx:delTx}};
   }
 
   // ---------- notifikasi (pop-up browser) ----------
@@ -365,19 +393,16 @@
     try{
       const {data,error}=await sb.from("savings").select("data,updated_at").eq("user_id",user.id).maybeSingle();
       if(error){console.warn(error);cloudLoaded=false;toast(t("offline"));scheduleRetryLoad();return;}
-      const cloud=data&&data.data?data.data:null;
-      const cloudUpd=cloud&&cloud.updatedAt?cloud.updatedAt:(data&&data.updated_at?Date.parse(data.updated_at):0);
-      const localUpd=(c&&c.updatedAt)?c.updatedAt:0;
-      if(c&&c.pots&&localUpd>cloudUpd){
-        // Versi lokal lebih baru (mis. tadi offline) → pertahankan lokal, dorong ke cloud
-        state=normalize(c);cloudLoaded=true;ensureTs();cacheWrite();render();saveNow();
-      }else if(cloud){
-        state={pots:cloud.pots||[],profileName:cloud.profileName||"",updatedAt:cloudUpd};
-        cloudLoaded=true;ensureTs();cacheWrite();render();
-      }else{
-        state={pots:[],profileName:(c&&c.profileName)||"",updatedAt:localUpd};
-        cloudLoaded=true;ensureTs();cacheWrite();render();
-      }
+      const raw=data&&data.data?data.data:null;
+      const cloudUpd=raw&&raw.updatedAt?raw.updatedAt:(data&&data.updated_at?Date.parse(data.updated_at):0);
+      const cloudState=raw?normalize(Object.assign({},raw,{updatedAt:cloudUpd})):emptyState();
+      const before=JSON.stringify([cloudState.pots,cloudState.profileName,cloudState.deleted]);
+      // Gabungkan cloud dengan data yang SEDANG tampil (menangkap perubahan saat memuat)
+      state=mergeStates(cloudState,state);
+      cloudLoaded=true;ensureTs();cacheWrite();render();
+      const after=JSON.stringify([state.pots,state.profileName,state.deleted]);
+      // Kalau hasil gabungan beda dari cloud (atau ada perubahan lokal), dorong balik
+      if(dirty||after!==before){state.updatedAt=Date.now();cacheWrite();saveNow();}
     }catch(e){console.warn(e);cloudLoaded=false;toast(t("load_fail"));scheduleRetryLoad();}
   }
   function touch(){state.updatedAt=Date.now();}
@@ -392,18 +417,19 @@
     try{
       const {error}=await sb.from("savings").upsert({
         user_id:user.id,
-        data:{pots:state.pots,profileName:state.profileName||"",updatedAt:state.updatedAt},
+        data:{pots:state.pots,profileName:state.profileName||"",updatedAt:state.updatedAt,deleted:state.deleted},
         updated_at:new Date(state.updatedAt||Date.now()).toISOString()
       });
       if(error){console.warn(error);toast(t("save_fail"));clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,4000);}
+      else{dirty=false;}
     }catch(e){console.warn(e);clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,4000);}
   }
-  function flushSave(){if(saveTimer){clearTimeout(saveTimer);saveTimer=null;}return saveNow();}
+  function flushSave(){if(!dirty)return Promise.resolve();if(saveTimer){clearTimeout(saveTimer);saveTimer=null;}return saveNow();}
   // Simpan catatan terakhir sebelum tab ditutup/disembunyikan
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")flushSave();});
   addEventListener("pagehide",()=>{flushSave();});
   // called by every mutation
-  function save(){touch();scheduleSave();}
+  function save(){dirty=true;touch();scheduleSave();}
 
   // ---------- auth UI ----------
   let authMode="login";
@@ -595,6 +621,7 @@
   function undoTx(potId,txId){
     const p=state.pots.find(x=>x.id===potId);if(!p)return;
     p.tx=p.tx.filter(t=>t.id!==txId);
+    state.deleted.tx[txId]=Date.now();
     cancelQueuedMail(p.name,"in");
     save();render();toast(t("toast_undone"));
   }
@@ -751,7 +778,7 @@
   function askDelete(id){
     $("#delZone").innerHTML='<div class="del-confirm">'+esc(t("del_confirm"))+'<div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-ghost btn-sm" id="delNo" style="flex:1;justify-content:center">'+esc(t("cancel"))+'</button><button class="btn btn-danger btn-sm" id="delYes" style="flex:1;justify-content:center">'+esc(t("del_yes"))+'</button></div></div>';
     $("#delNo").onclick=()=>openPot(id);
-    $("#delYes").onclick=()=>{state.pots=state.pots.filter(x=>x.id!==id);save();render();close("potScrim");toast(t("pot_deleted"));};
+    $("#delYes").onclick=()=>{state.deleted.pots[id]=Date.now();state.pots=state.pots.filter(x=>x.id!==id);save();render();close("potScrim");toast(t("pot_deleted"));};
   }
   $("#addPotBtn").onclick=()=>openPot(null);
   function doSavePot(){
@@ -810,10 +837,12 @@
     const balAfter=potBalance(p)-(removed.type==="in"?removed.amount:-removed.amount);
     if(balAfter<0){toast(t("err_del_negative"));return;}
     p.tx.splice(idx,1);
+    state.deleted.tx[removed.id]=Date.now();
     save();renderTxList(p);render();
     $("#txDesc").textContent=txDescFor(p);
     toast(t("tx_del"),t("undo"),()=>{
       const pp=state.pots.find(x=>x.id===txPotId);if(!pp)return;
+      delete state.deleted.tx[removed.id];
       pp.tx.splice(Math.min(idx,pp.tx.length),0,removed);
       save();renderTxList(pp);render();
       $("#txDesc").textContent=txDescFor(pp);
@@ -867,7 +896,8 @@
   $("#wipeBtn").onclick=()=>{
     const b=$("#wipeBtn");
     if(b.dataset.sure){
-      state={pots:[],profileName:state.profileName||"",updatedAt:Date.now()};save();render();close("setScrim");toast(t("wipe_done"));
+      const del=state.deleted;state.pots.forEach(p=>{del.pots[p.id]=Date.now();});
+      state={pots:[],profileName:state.profileName||"",updatedAt:Date.now(),deleted:del};save();render();close("setScrim");toast(t("wipe_done"));
       delete b.dataset.sure;b.textContent=t("wipe_btn");
     }else{
       b.dataset.sure="1";b.textContent=t("wipe_confirm");
@@ -908,9 +938,9 @@
   // ---------- auth boot ----------
   sb.auth.onAuthStateChange((event,session)=>{
     user=session?session.user:null;
-    cloudLoaded=false;
+    cloudLoaded=false;dirty=false;
     if(user){showApp();loadData();}
-    else{state={pots:[],profileName:"",updatedAt:0};$$(".scrim.open").forEach(s=>s.classList.remove("open"));showAuth();$("#authPass").value="";}
+    else{state=emptyState();$$(".scrim.open").forEach(s=>s.classList.remove("open"));showAuth();$("#authPass").value="";}
   });
   (async()=>{
     const {data}=await sb.auth.getSession();
